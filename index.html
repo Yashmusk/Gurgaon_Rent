@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Gurgaon Rent — real rents from real Gurugram tenants</title>
+  <meta name="description" content="An anonymous, crowdsourced map of what people actually pay in rent across Gurgaon (Gurugram) — by sector, society and BHK. No brokers, no login." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="map" aria-label="Map of rents in Gurgaon"></div>
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand" title="Gurgaon Rent">
+      <span class="brand-mark">₹</span>
+      <span class="brand-name">Gurgaon&nbsp;Rent</span>
+    </div>
+    <form class="search" id="searchForm" autocomplete="off" role="search">
+      <input id="searchInput" type="search" placeholder="Search sector, society or area…" aria-label="Search a place in Gurgaon" />
+      <ul id="searchList" class="search-list" role="listbox" hidden></ul>
+    </form>
+    <button class="btn btn-ghost" id="filterBtn" type="button" aria-expanded="false" aria-controls="filterPanel">
+      Filters <span id="filterCount" class="badge" hidden></span>
+    </button>
+    <button class="btn btn-ghost icon-only" id="aboutBtn" type="button" aria-label="About and privacy">?</button>
+  </header>
+
+  <div id="demoBanner" class="demo-banner" hidden>
+    Demo mode — pins are saved only in this browser. Add your Supabase keys in <code>js/config.js</code> to go live.
+  </div>
+
+  <!-- Filter panel -->
+  <section class="panel filter-panel" id="filterPanel" hidden aria-label="Filters">
+    <div class="panel-head">
+      <h2>Filters</h2>
+      <button class="close" type="button" data-close="filterPanel" aria-label="Close filters">×</button>
+    </div>
+    <div class="field">
+      <span class="label">Bedrooms</span>
+      <div class="chips" data-filter="bhk" data-multi="true">
+        <button type="button" data-v="0">1RK</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5+</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Type</span>
+      <div class="chips" data-filter="property_type" data-multi="true">
+        <button type="button" data-v="society">Society</button><button type="button" data-v="builder_floor">Builder floor</button><button type="button" data-v="independent">House</button><button type="button" data-v="pg">PG</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Furnishing</span>
+      <div class="chips" data-filter="furnishing" data-multi="true">
+        <button type="button" data-v="furnished">Furnished</button><button type="button" data-v="semi">Semi</button><button type="button" data-v="unfurnished">Unfurnished</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Rent (₹/month)</span>
+      <div class="row">
+        <input type="number" id="fMin" placeholder="Min" min="0" step="1000" inputmode="numeric" />
+        <span class="dash">–</span>
+        <input type="number" id="fMax" placeholder="Max" min="0" step="1000" inputmode="numeric" />
+      </div>
+    </div>
+    <div class="panel-actions">
+      <button class="btn btn-ghost" type="button" id="clearFilters">Clear all</button>
+      <button class="btn btn-primary" type="button" data-close="filterPanel">Show rents</button>
+    </div>
+  </section>
+
+  <!-- Stats card -->
+  <aside class="stats" id="stats" aria-live="polite">
+    <button class="stats-toggle" id="statsToggle" type="button" aria-expanded="true">
+      <span>Rents in this view</span><span class="stats-count" id="statsCount">0 pins</span>
+    </button>
+    <div class="stats-body" id="statsBody"></div>
+  </aside>
+
+  <!-- Legend -->
+  <div class="legend" aria-label="Legend">
+    <span><i class="dot t-society"></i>Society</span>
+    <span><i class="dot t-builder_floor"></i>Builder floor</span>
+    <span><i class="dot t-independent"></i>House</span>
+    <span><i class="dot t-pg"></i>PG</span>
+  </div>
+
+  <!-- Add rent -->
+  <button class="fab" id="addBtn" type="button">＋ Add my rent</button>
+  <div class="placing-hint" id="placingHint" hidden>
+    <span>Tap the map where you live</span>
+    <button class="btn btn-ghost small" type="button" id="cancelPlacing">Cancel</button>
+  </div>
+
+  <!-- Add rent form -->
+  <div class="modal" id="formModal" hidden role="dialog" aria-modal="true" aria-labelledby="formTitle">
+    <form class="sheet" id="pinForm" novalidate>
+      <div class="panel-head">
+        <h2 id="formTitle">What rent do you pay?</h2>
+        <button class="close" type="button" data-close="formModal" aria-label="Close">×</button>
+      </div>
+      <p class="muted small">Anonymous — no login, no phone, no email. Your exact spot is rounded to ~100&nbsp;m on the public map.</p>
+
+      <div class="field">
+        <span class="label">Bedrooms *</span>
+        <div class="chips" data-input="bhk">
+          <button type="button" data-v="0">1RK</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5+</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="iRent">Monthly rent (₹) *</label>
+        <input id="iRent" type="number" min="1000" max="1000000" step="500" inputmode="numeric" placeholder="e.g. 32000" required />
+        <span class="hint" id="rentHint"></span>
+      </div>
+      <div class="field">
+        <span class="label">Property type *</span>
+        <div class="chips" data-input="property_type">
+          <button type="button" data-v="society">Society flat</button><button type="button" data-v="builder_floor">Builder floor</button><button type="button" data-v="independent">Independent house</button><button type="button" data-v="pg">PG / co-living</button>
+        </div>
+      </div>
+      <div class="field" id="societyField">
+        <label class="label" for="iSociety">Society / building name</label>
+        <input id="iSociety" type="text" maxlength="80" placeholder="e.g. DLF Park Place" list="societyList" />
+        <datalist id="societyList"></datalist>
+      </div>
+      <div class="field">
+        <span class="label">Furnishing *</span>
+        <div class="chips" data-input="furnishing">
+          <button type="button" data-v="furnished">Furnished</button><button type="button" data-v="semi">Semi</button><button type="button" data-v="unfurnished">Unfurnished</button>
+        </div>
+      </div>
+
+      <details class="more">
+        <summary>More details <span class="muted">(optional, but really helpful)</span></summary>
+        <div class="field">
+          <span class="label">Maintenance included in rent?</span>
+          <div class="chips" data-input="maintenance_included">
+            <button type="button" data-v="true">Yes</button><button type="button" data-v="false">No, paid extra</button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="iDeposit">Security deposit</label>
+          <select id="iDeposit">
+            <option value="">—</option>
+            <option value="0">None</option>
+            <option value="1">1 month</option><option value="2">2 months</option><option value="3">3 months</option>
+            <option value="4">4 months</option><option value="5">5 months</option><option value="6">6 months</option>
+            <option value="10">10+ months</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="label">Power backup</span>
+          <div class="chips" data-input="power_backup">
+            <button type="button" data-v="full">Full</button><button type="button" data-v="partial">Partial</button><button type="button" data-v="none">None</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">Car parking</span>
+          <div class="chips" data-input="parking">
+            <button type="button" data-v="0">None</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4+</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">Who lives here?</span>
+          <div class="chips" data-input="tenant_type">
+            <button type="button" data-v="family">Family</button><button type="button" data-v="bachelor">Bachelor(s)</button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="iNote">One line about the place</label>
+          <input id="iNote" type="text" maxlength="140" placeholder="e.g. Good water supply, owner is chill" />
+        </div>
+      </details>
+
+      <p class="form-error" id="formError" role="alert" hidden></p>
+      <div class="panel-actions">
+        <button class="btn btn-ghost" type="button" data-close="formModal">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="submitBtn">Pin my rent</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- About / privacy -->
+  <div class="modal" id="aboutModal" hidden role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <div class="sheet">
+      <div class="panel-head">
+        <h2 id="aboutTitle">Real rents in Gurgaon, from tenants</h2>
+        <button class="close" type="button" data-close="aboutModal" aria-label="Close">×</button>
+      </div>
+      <p>Brokers quote one price, the last tenant paid another. This map shows what people in Gurgaon <strong>actually pay</strong> — by sector, society and BHK — so you can negotiate with real numbers.</p>
+      <ul class="ticks">
+        <li><strong>See</strong> rents around you — zoom into any sector; the card shows the median for what's on screen.</li>
+        <li><strong>Add</strong> your own rent in 20 seconds. No login, no phone number, no email.</li>
+        <li><strong>Report</strong> anything that looks fake — 3 reports hide a pin.</li>
+      </ul>
+      <h3>Privacy, plainly</h3>
+      <ul class="small">
+        <li>We store the details you type in plus the map spot. The public map rounds that spot to about 100&nbsp;m.</li>
+        <li>We don't ask for your name, phone or email, and we don't use ads or tracking cookies.</li>
+        <li>A secret key saved in your browser lets you delete your own pin anytime — open it and tap Delete.</li>
+        <li>Rents are self-reported and unverified. Always see a flat in person before paying anything.</li>
+      </ul>
+      <p class="muted small">Open source · free forever · map data © OpenStreetMap contributors.</p>
+      <div class="panel-actions">
+        <button class="btn btn-primary" type="button" data-close="aboutModal">Explore the map</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+  <script src="js/config.js"></script>
+  <script src="js/places.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
