@@ -3,6 +3,6 @@
 // read the rounded public view and call add/delete/report functions.
 // Leave both empty to run in demo mode (pins saved only in your own browser).
 window.GR_CONFIG = {
-  SUPABASE_URL: '',      // e.g. 'https://abcdefgh.supabase.co'
-  SUPABASE_ANON_KEY: '', // e.g. 'eyJhbGciOi...'
+  SUPABASE_URL: 'https://imqxfmnxlvbzbmrhhqot.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltcXhmbW54bHZiemJtcmhocW90Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDIxOTIsImV4cCI6MjExMTE3ODE5Mn0.B0DrFiCe60JOZ-tuoBFAijdOGVew1T2KOanG1XLMV9Q',
 };

@@ -24,7 +24,12 @@
     });
     if (!r.ok) {
       let msg = `Request failed (${r.status})`;
-      try { const j = await r.json(); if (j.message) msg = j.message; } catch {}
+      try {
+        const j = await r.json();
+        if (j.code === '23514') msg = "That doesn't look right — check the rent and that the spot is inside Gurgaon.";
+        else if (j.code === 'P0001' && j.message) msg = j.message; // our own friendly errors (e.g. rate limit)
+        else if (r.status >= 500) msg = 'The server had a problem. Please try again in a minute.';
+      } catch {}
       throw new Error(msg);
     }
     const text = await r.text();
