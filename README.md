@@ -1,11 +1,32 @@
 # Gurgaon Rent
 
-An anonymous, crowdsourced map of what tenants **actually pay** in rent across Gurgaon (Gurugram) — by sector, society and BHK. No brokers, no login, no ads.
+A free map of Gurgaon (Gurugram) rentals: what tenants **actually pay**, flats/rooms/PGs listed **directly by owners**, and **people looking** for a place — who can contact each other without a broker. No login, no ads, no fees.
 
-Runs entirely on free tiers: a static site (no build step) + Supabase (free Postgres) + OpenStreetMap map tiles.
+Runs entirely on free tiers: a static site (no build step) + Supabase (free Postgres) + OpenStreetMap map tiles. Contact happens by phone/WhatsApp, so there is no email or SMS bill.
 
-## What it does (MVP)
+## What it does
 
+The map has three tabs:
+
+| Tab | What's on it | Who posts it |
+|---|---|---|
+| **Rents paid** | Anonymous "I pay ₹X for this" reports | Tenants (no name/phone) |
+| **To-let** | Whole flats, rooms (find a flatmate) and PG beds | Owners (name + phone, hidden) |
+| **Looking** | "I need a 2BHK under ₹35k near here" | Flat-hunters (name + phone, hidden) |
+
+**＋ Add** offers all three, plus **My posts**.
+
+### Owners and flat-hunters
+- **List a place** — whole flat / room / PG bed, size, rent (per room/bed for shared), furnishing, available from, deposit, society; who can stay (family/bachelors, or men/women, veg-only, smoking) for rooms/PGs; parking, power backup, maintenance, description.
+- **Post what you're looking for** — whole/room/PG, size, max budget, move-in date, family/bachelors or gender/food/smoking for shared, parking, a few lines about you. Shows what tenants nearby actually pay for that size.
+- **Instant matches** — right after posting, seekers see listings that fit (within 3 km, rent ≤ budget +10%, size and house rules compatible); owners see the people already looking nearby who'd fit. Also available anytime from **My posts**.
+- **Contact** — tap *Contact* on a listing or seeker, enter your own name and mobile, and you get their name and number with one-tap **Call** and **WhatsApp** (pre-filled message). Every reveal is logged privately and rate-limited (20 numbers per person per day) so brokers can't scrape numbers.
+- **Listings show value** — a whole-flat listing says how its rent compares to what tenants nearby report paying.
+- **Share** — every listing has a share link (`?l=<id>`) that opens the map straight on it; great for WhatsApp groups.
+- **Self-service** — *Mark rented*, *Delete*, see matches. Listings expire after 45 days, searches after 30.
+- **Limits** — 5 active listings and 3 active searches per phone number.
+
+### Rent reports
 - **Map of rents** — every pin shows rent and size, coloured by type: society flat, builder floor, independent house, PG. Nearby pins group into clusters.
 - **Add my rent** — tap your building, fill a 20-second form (BHK, rent, type, furnishing, society; optional deposit, maintenance, power backup, parking, who lives there, a one-liner). No name, phone or email.
 - **Rents in this view** — live median and typical range per BHK for whatever is on screen. Zoom into a sector to get that sector's numbers.
@@ -32,7 +53,7 @@ Open the address it prints. With no Supabase keys it runs in **demo mode**: pins
 
 ### 1. Database — Supabase (free)
 1. Create an account at <https://supabase.com> → **New project** (pick the Mumbai region).
-2. Open **SQL Editor → New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql), press **Run**.
+2. Open **SQL Editor → New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql), press **Run**. Then do the same in a new query with [`supabase/002_listings_and_seekers.sql`](supabase/002_listings_and_seekers.sql) (listings, seekers, contact).
 3. Go to **Project Settings → API** and copy the **Project URL** and the **anon public** key.
 4. Paste them into [`js/config.js`](js/config.js). The anon key is meant to be public — the database only lets it read the rounded view and call the add/delete/report functions.
 
@@ -55,7 +76,8 @@ js/config.js          your Supabase URL + anon key
 js/places.js          Gurgaon sectors & localities with coordinates (from OpenStreetMap)
 js/store.js           data layer: Supabase REST via fetch, or localStorage in demo mode
 js/app.js             map, pins, stats, search, filters, add/report/delete
-supabase/schema.sql   table, privacy view, and add/delete/report functions
+supabase/schema.sql   rent reports: table, privacy view, add/delete/report functions
+supabase/002_listings_and_seekers.sql   listings, seekers, contact reveal (rate-limited)
 ```
 
 ## Free-tier limits to know
@@ -70,7 +92,9 @@ supabase/schema.sql   table, privacy view, and add/delete/report functions
 ## Known gaps / next steps
 
 - Reports aren't tied to a person, so one person could hide a pin with 3 reports. Next: add Cloudflare Turnstile and per-IP limits in the database.
-- Owner listings, seeker pins and email matching (Resend/Brevo free tier + a daily GitHub Action).
+- Phone numbers are self-declared (no OTP — SMS costs money), so a fake number can be posted. Reports (3 hide a post) are the safety net.
+- Listing photos (Supabase Storage free tier, compressed in the browser).
+- Optional email alerts for new matches (Resend/Brevo free tier + a daily GitHub Action).
 - Area pages for Google (`/sector-56`, `/dlf-phase-3`, per-society pages) generated from the data.
 - Metro (Yellow Line + Rapid Metro) and office-commute layers.
 - "Watch this area" email alerts.

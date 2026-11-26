@@ -6,20 +6,34 @@
 
   // ---------- Constants ----------
   const CENTER = [28.4595, 77.0266];
-  const BOUNDS = L.latLngBounds([28.30, 76.80], [28.60, 77.20]); // matches DB check
-  const NEARBY_KM = 2;
+  const BOUNDS = L.latLngBounds([28.30, 76.80], [28.60, 77.20]); // matches the DB check
+  const NEARBY_KM = 2;   // for rent comparisons
+  const MATCH_KM = 3;    // for listing <-> seeker matches
+  const KIND_OF = { rents: 'rent', listings: 'listing', seekers: 'seeker' };
+  const MODE_OF = { rent: 'rents', listing: 'listings', seeker: 'seekers' };
+
   const BHK_LABEL = { 0: '1RK', 1: '1 BHK', 2: '2 BHK', 3: '3 BHK', 4: '4 BHK', 5: '5+ BHK' };
+  const BHK_SHORT = { 0: '1RK', 1: '1B', 2: '2B', 3: '3B', 4: '4B', 5: '5B+' };
   const TYPE_LABEL = { society: 'Society flat', builder_floor: 'Builder floor', independent: 'Independent house', pg: 'PG / co-living' };
   const FURN_LABEL = { furnished: 'Furnished', semi: 'Semi-furnished', unfurnished: 'Unfurnished' };
   const BACKUP_LABEL = { full: 'Full power backup', partial: 'Partial backup', none: 'No power backup' };
+  const LT_LABEL = { whole: 'Whole flat', room: 'Room in a flat', pg: 'PG bed' };
+  const LT_SHORT = { whole: 'Whole flats', room: 'Rooms', pg: 'PG beds' };
+  const SEEK_LABEL = { whole: 'a whole flat', room: 'a room in a shared flat', pg: 'a PG' };
+  const WHEN_LABEL = { asap: 'Available now', next_month: 'From next month', flexible: 'Flexible dates' };
+  const MOVE_LABEL = { asap: 'Moving right away', next_month: 'Moving next month', flexible: 'Flexible move-in' };
   const TYPE_COLOR = { society: '#2563eb', builder_floor: '#c2410c', independent: '#15803d', pg: '#9333ea' };
+  const LT_COLOR = { whole: '#047857', room: '#0e7490', pg: '#7e22ce' };
+  const SEEKER_COLOR = '#334155';
 
   // ---------- State ----------
-  let pins = [];
-  const filters = { bhk: new Set(), property_type: new Set(), furnishing: new Set(), min: null, max: null };
-  let placing = false;
+  const data = { rent: [], listing: [], seeker: [] };
+  let mode = 'rents';
+  const filters = { listing_type: new Set(), bhk: new Set(), property_type: new Set(), furnishing: new Set(), open_to: new Set(), min: null, max: null };
+  let placingKind = null;
   let draftLatLng = null;
   let draftMarker = null;
+  const markerById = new Map();
 
   // ---------- Helpers ----------
   const $ = (id) => document.getElementById(id);
@@ -27,6 +41,8 @@
   const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
   const short = (n) => (n >= 100000 ? '₹' + (n / 100000).toFixed(n % 100000 === 0 ? 0 : 1) + 'L' : '₹' + Math.round(n / 1000) + 'k');
   const bhkKey = (b) => Math.min(Number(b), 5);
+  const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const writeJSON = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
   function median(arr) {
     if (!arr.length) return null;
@@ -46,39 +62,52 @@
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
-  function nearbyComparable(latlng, bhk, excludeId) {
-    return pins
+  const fmtKm = (d) => (d < 1 ? `${Math.max(100, Math.round(d * 10) * 100)} m` : `${d.toFixed(1)} km`);
+  function nearbyRents(latlng, bhk, excludeId) {
+    return data.rent
       .filter((p) => p.id !== excludeId && !p.is_outlier && bhkKey(p.bhk) === bhkKey(bhk) && km(latlng, p) <= NEARBY_KM)
       .map((p) => p.rent);
   }
-  function timeAgo(iso) {
-    const d = new Date(iso);
-    return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+  function monthYear(iso) { return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); }
+  function daysLeft(iso) { return Math.max(0, Math.ceil((new Date(iso) - Date.now()) / 864e5)); }
+
+  function normPhone(v) {
+    let d = String(v || '').replace(/\D/g, '');
+    if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+    if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+    return d;
   }
+  const validPhone = (d) => /^[6-9]\d{9}$/.test(d);
+  const prettyPhone = (d) => `+91 ${d.slice(0, 5)} ${d.slice(5)}`;
+  function me() { return readJSON('gr_me', {}); }
+  function rememberMe(name, phone) { writeJSON('gr_me', { name, phone }); }
 
   let toastTimer;
   function toast(msg) {
     const t = $('toast');
     t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.hidden = true), 3200);
+    toastTimer = setTimeout(() => (t.hidden = true), 3500);
   }
 
+  const FORM_MODALS = { rentModal: 'rentForm', listingModal: 'listingForm', seekerModal: 'seekerForm' };
   function open(id) { $(id).hidden = false; if (id === 'filterPanel') $('filterBtn').setAttribute('aria-expanded', 'true'); }
   function close(id) {
     $(id).hidden = true;
     if (id === 'filterPanel') $('filterBtn').setAttribute('aria-expanded', 'false');
-    if (id === 'formModal') clearDraft();
+    if (FORM_MODALS[id]) clearDraft();
   }
   document.addEventListener('click', (e) => {
     const c = e.target.closest('[data-close]');
     if (c) close(c.dataset.close);
   });
-  document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) close(m.id); }));
+  document.querySelectorAll('.modal').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) close(m.id); }));
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    for (const id of ['formModal', 'aboutModal', 'filterPanel']) if (!$(id).hidden) { close(id); return; }
-    if (placing) stopPlacing();
+    const openModal = [...document.querySelectorAll('.modal')].reverse().find((m) => !m.hidden);
+    if (openModal) { close(openModal.id); return; }
+    if (!$('filterPanel').hidden) { close('filterPanel'); return; }
+    if (placingKind) stopPlacing();
   });
 
   // ---------- Map ----------
@@ -95,32 +124,41 @@
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
 
+  const CLUSTER_WORD = { rents: 'rents', listings: 'to-let', seekers: 'looking' };
   const cluster = L.markerClusterGroup({
     showCoverageOnHover: false,
     maxClusterRadius: 48,
     spiderfyOnMaxZoom: true,
     iconCreateFunction(c) {
       const n = c.getChildCount();
-      const size = n < 10 ? 40 : n < 100 ? 48 : 56;
+      const size = n < 10 ? 42 : n < 100 ? 50 : 58;
       return L.divIcon({
-        html: `<div class="rent-cluster" style="width:${size}px;height:${size}px"><div><b>${n}</b><br><small>rents</small></div></div>`,
+        html: `<div class="rent-cluster c-${mode}" style="width:${size}px;height:${size}px"><div><b>${n}</b><br><small>${CLUSTER_WORD[mode]}</small></div></div>`,
         className: 'rent-cluster-icon', iconSize: [size, size],
       });
     },
   });
   map.addLayer(cluster);
 
-  function pinIcon(p) {
-    const cls = ['rent-pin', Store.isMine(p.id) ? 'mine' : '', p.is_outlier ? 'flag' : ''].join(' ');
-    const color = TYPE_COLOR[p.property_type] || TYPE_COLOR.society;
-    return L.divIcon({
-      className: 'rent-icon',
-      html: `<span class="${cls}" style="--c:${color}">${short(p.rent)} · ${esc(BHK_LABEL[bhkKey(p.bhk)].replace(' BHK', 'B'))}</span>`,
-      iconSize: [0, 0],
-    });
+  function pinIcon(kind, p) {
+    const mine = Store.isMine(kind, p.id) ? ' mine' : '';
+    let html;
+    if (kind === 'rent') {
+      html = `<span class="rent-pin${mine}${p.is_outlier ? ' flag' : ''}" style="--c:${TYPE_COLOR[p.property_type] || TYPE_COLOR.society}">${short(p.rent)} · ${BHK_SHORT[bhkKey(p.bhk)]}</span>`;
+    } else if (kind === 'listing') {
+      const what = p.listing_type === 'whole' ? BHK_SHORT[bhkKey(p.bhk)] : p.listing_type === 'room' ? 'Room' : 'PG';
+      html = `<span class="rent-pin pin-listing${mine}" style="--c:${LT_COLOR[p.listing_type]}">🏠 ${short(p.rent)} · ${what}</span>`;
+    } else {
+      const what = p.looking_for === 'whole' ? (p.bhk == null ? 'flat' : BHK_SHORT[bhkKey(p.bhk)]) : p.looking_for === 'room' ? 'room' : 'PG';
+      html = `<span class="rent-pin pin-seeker${mine}" style="--c:${SEEKER_COLOR}">🔍 ${what} ≤${short(p.budget)}</span>`;
+    }
+    return L.divIcon({ className: 'rent-icon', html, iconSize: [0, 0] });
   }
 
-  function popupHtml(p) {
+  // ---------- Popups ----------
+  function tagList(tags) { return `<div class="pop-tags">${tags.filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`; }
+
+  function rentPopup(p) {
     const tags = [
       FURN_LABEL[p.furnishing],
       p.maintenance_included === true ? 'Maintenance incl.' : p.maintenance_included === false ? 'Maintenance extra' : null,
@@ -128,99 +166,250 @@
       p.power_backup ? BACKUP_LABEL[p.power_backup] : null,
       p.parking != null ? (p.parking === 0 ? 'No parking' : `${p.parking >= 4 ? '4+' : p.parking} car parking`) : null,
       p.tenant_type === 'family' ? 'Family' : p.tenant_type === 'bachelor' ? 'Bachelors' : null,
-    ].filter(Boolean);
-
-    const comps = nearbyComparable(p, p.bhk, p.id);
+    ];
+    const comps = nearbyRents(p, p.bhk, p.id);
     let compare = '';
     if (comps.length >= 3) {
       const med = median(comps);
       const diff = Math.round(((p.rent - med) / med) * 100);
-      const word = Math.abs(diff) < 5 ? 'about the same as' : diff > 0 ? `${diff}% above` : `${Math.abs(diff)}% below`;
+      const word = Math.abs(diff) < 5 ? 'About the same as' : diff > 0 ? `${diff}% above` : `${Math.abs(diff)}% below`;
       compare = `<div class="pop-compare">${word} the median ${esc(BHK_LABEL[bhkKey(p.bhk)])} within ${NEARBY_KM} km (${inr(med)}, ${comps.length} rents)</div>`;
     }
-    const warn = p.is_outlier ? '<div class="pop-warn">Unusual rent for the area — not counted in averages.</div>' : '';
-    const mine = Store.isMine(p.id);
-
+    const mine = Store.isMine('rent', p.id);
     return `
+      <div class="pop-kind">Rent paid by a tenant</div>
       <div class="pop-rent">${inr(p.rent)} <small>/ month</small></div>
       <div class="pop-meta">${esc(BHK_LABEL[bhkKey(p.bhk)])} · ${esc(TYPE_LABEL[p.property_type] || '')}${p.society ? ' · <strong>' + esc(p.society) + '</strong>' : ''}</div>
-      <div class="pop-tags">${tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>
+      ${tagList(tags)}
       ${p.note ? `<div class="pop-note">“${esc(p.note)}”</div>` : ''}
-      ${compare}${warn}
-      <div class="pop-actions">
-        <span class="muted">Reported ${esc(timeAgo(p.created_at))}${mine ? ' · <strong>your pin</strong>' : ''}</span>
-        ${mine
-          ? `<button type="button" class="danger" data-act="delete" data-id="${esc(p.id)}">Delete</button>`
-          : Store.hasReported(p.id)
-            ? '<span class="muted">Reported</span>'
-            : `<button type="button" data-act="report" data-id="${esc(p.id)}">Looks fake?</button>`}
-      </div>`;
+      ${compare}
+      ${p.is_outlier ? '<div class="pop-warn">Unusual rent for the area — not counted in averages.</div>' : ''}
+      ${footer('rent', p, mine, `Reported ${monthYear(p.created_at)}`)}`;
   }
 
+  function listingPopup(p) {
+    const lt = p.listing_type;
+    const tags = [
+      FURN_LABEL[p.furnishing],
+      WHEN_LABEL[p.available_from],
+      p.deposit_months != null ? (p.deposit_months === 0 ? 'No deposit' : `${p.deposit_months >= 10 ? '10+' : p.deposit_months} mo deposit`) : null,
+      lt === 'whole' && p.tenant_pref === 'family' ? 'Families only' : null,
+      lt === 'whole' && p.tenant_pref === 'bachelors' ? 'Bachelors welcome' : null,
+      lt === 'whole' && p.tenant_pref === 'any' ? 'Families & bachelors' : null,
+      lt !== 'whole' && p.gender_pref === 'male' ? 'Men only' : null,
+      lt !== 'whole' && p.gender_pref === 'female' ? 'Women only' : null,
+      lt !== 'whole' && p.food_pref === 'veg' ? 'Veg only' : null,
+      lt !== 'whole' && p.smoking_ok === false ? 'No smoking' : null,
+      p.parking != null ? (p.parking === 0 ? 'No parking' : `${p.parking >= 4 ? '4+' : p.parking} car parking`) : null,
+      p.power_backup ? BACKUP_LABEL[p.power_backup] : null,
+      p.maintenance_included === true ? 'Maintenance incl.' : p.maintenance_included === false ? 'Maintenance extra' : null,
+    ];
+    let compare = '';
+    if (lt === 'whole') {
+      const comps = nearbyRents(p, p.bhk);
+      if (comps.length >= 3) {
+        const med = median(comps);
+        const diff = Math.round(((p.rent - med) / med) * 100);
+        const word = Math.abs(diff) < 5 ? 'About the same as' : diff > 0 ? `${diff}% more than` : `${Math.abs(diff)}% less than`;
+        compare = `<div class="pop-compare">${word} what tenants nearby pay for a ${esc(BHK_LABEL[bhkKey(p.bhk)])} (median ${inr(med)}, ${comps.length} rents)</div>`;
+      }
+    }
+    const mine = Store.isMine('listing', p.id);
+    const size = lt === 'pg' ? '' : `${BHK_LABEL[bhkKey(p.bhk)]} · `;
+    return `
+      <div class="pop-kind k-listing">${esc(LT_LABEL[lt])} · to-let</div>
+      <div class="pop-rent">${inr(p.rent)} <small>/ month${lt === 'room' ? ' per room' : lt === 'pg' ? ' per bed' : ''}</small></div>
+      <div class="pop-meta">${esc(size)}${esc(TYPE_LABEL[p.property_type] || '')}${p.society ? ' · <strong>' + esc(p.society) + '</strong>' : ''}</div>
+      ${tagList(tags)}
+      ${p.description ? `<div class="pop-note">${esc(p.description)}</div>` : ''}
+      ${compare}
+      ${mine ? '' : `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="contact" data-kind="listing" data-id="${esc(p.id)}">Contact owner</button><button type="button" class="btn btn-ghost small" data-act="share" data-kind="listing" data-id="${esc(p.id)}">Share</button></div>`}
+      ${footer('listing', p, mine, `Posted ${monthYear(p.created_at)}${mine ? ` · ${daysLeft(p.expires_at)} days left` : ''}`)}`;
+  }
+
+  function seekerPopup(p) {
+    const lf = p.looking_for;
+    const tags = [
+      MOVE_LABEL[p.move_in],
+      lf === 'whole' && p.tenant_type === 'family' ? 'Family' : null,
+      lf === 'whole' && p.tenant_type === 'bachelors' ? 'Bachelor(s)' : null,
+      lf !== 'whole' && p.gender === 'male' ? 'Man' : null,
+      lf !== 'whole' && p.gender === 'female' ? 'Woman' : null,
+      lf !== 'whole' && p.food === 'veg' ? 'Vegetarian' : null,
+      lf !== 'whole' && p.smoker === false ? 'Non-smoker' : null,
+      lf !== 'whole' && p.smoker === true ? 'Smoker' : null,
+      p.needs_parking ? 'Needs parking' : null,
+    ];
+    const size = lf === 'whole' ? (p.bhk == null ? 'any size' : BHK_LABEL[bhkKey(p.bhk)] + (bhkKey(p.bhk) >= 4 ? '+' : '')) : '';
+    const mine = Store.isMine('seeker', p.id);
+    return `
+      <div class="pop-kind k-seeker">Looking for ${esc(SEEK_LABEL[lf])}${size ? ' · ' + esc(size) : ''}</div>
+      <div class="pop-rent">up to ${inr(p.budget)} <small>/ month</small></div>
+      <div class="pop-meta">within ~${MATCH_KM} km of this spot</div>
+      ${tagList(tags)}
+      ${p.about ? `<div class="pop-note">${esc(p.about)}</div>` : ''}
+      ${mine ? `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="matches" data-kind="seeker" data-id="${esc(p.id)}">See matching flats</button></div>`
+             : `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="contact" data-kind="seeker" data-id="${esc(p.id)}">I have a place — contact</button></div>`}
+      ${footer('seeker', p, mine, `Posted ${monthYear(p.created_at)}${mine ? ` · ${daysLeft(p.expires_at)} days left` : ''}`)}`;
+  }
+
+  function footer(kind, p, mine, when) {
+    let actions;
+    if (mine) {
+      actions = (kind === 'listing'
+        ? `<button type="button" data-act="matches" data-kind="listing" data-id="${esc(p.id)}">People looking</button><button type="button" data-act="rented" data-kind="listing" data-id="${esc(p.id)}">Mark rented</button>`
+        : '') + `<button type="button" class="danger" data-act="delete" data-kind="${kind}" data-id="${esc(p.id)}">Delete</button>`;
+    } else if (Store.hasReported(kind, p.id)) {
+      actions = '<span class="muted">Reported</span>';
+    } else {
+      actions = `<button type="button" data-act="report" data-kind="${kind}" data-id="${esc(p.id)}">${kind === 'rent' ? 'Looks fake?' : 'Report'}</button>`;
+    }
+    return `<div class="pop-actions"><span class="muted">${esc(when)}${mine ? ' · <strong>yours</strong>' : ''}</span><span class="pop-btns">${actions}</span></div>`;
+  }
+
+  const POPUP = { rent: rentPopup, listing: listingPopup, seeker: seekerPopup };
+
   map.on('popupopen', (e) => {
-    const el = e.popup.getElement();
-    el.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
-      const id = b.dataset.id;
-      try {
-        if (b.dataset.act === 'delete') {
-          if (!confirm('Delete your rent pin? This cannot be undone.')) return;
-          await Store.remove(id);
-          pins = pins.filter((p) => p.id !== id);
-          map.closePopup(); render(); toast('Your pin was deleted.');
-        } else {
-          await Store.report(id);
-          map.closePopup(); toast('Thanks — reported. 3 reports hide a pin.');
-        }
-      } catch (err) { toast(err.message); }
-    }));
+    e.popup.getElement().querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => onAction(b.dataset.act, b.dataset.kind, b.dataset.id)));
   });
 
-  // ---------- Filtering + rendering ----------
-  function passes(p) {
-    if (filters.bhk.size && !filters.bhk.has(String(bhkKey(p.bhk)))) return false;
-    if (filters.property_type.size && !filters.property_type.has(p.property_type)) return false;
-    if (filters.furnishing.size && !filters.furnishing.has(p.furnishing)) return false;
-    if (filters.min != null && p.rent < filters.min) return false;
-    if (filters.max != null && p.rent > filters.max) return false;
+  async function onAction(act, kind, id) {
+    const item = data[kind].find((x) => x.id === id);
+    try {
+      if (act === 'contact') return openContact(kind, id);
+      if (act === 'share') return share(kind, id);
+      if (act === 'matches') { map.closePopup(); return showMatchesFor(kind, item); }
+      if (act === 'delete') {
+        if (!confirm('Delete this post? This cannot be undone.')) return;
+        await Store.remove(kind, id);
+        data[kind] = data[kind].filter((p) => p.id !== id);
+        map.closePopup(); $('resultsModal').hidden || showMyPosts(); render(); toast('Deleted.');
+      } else if (act === 'rented') {
+        if (!confirm('Mark as rented? It will be removed from the map.')) return;
+        await Store.markRented(id);
+        data.listing = data.listing.filter((p) => p.id !== id);
+        map.closePopup(); $('resultsModal').hidden || showMyPosts(); render(); toast('Congratulations! Marked as rented.');
+      } else if (act === 'report') {
+        await Store.report(kind, id);
+        map.closePopup(); toast('Thanks — reported. 3 reports hide a post.');
+      } else if (act === 'view') {
+        $('resultsModal').hidden = true;
+        focusItem(kind, id);
+      }
+    } catch (err) { toast(err.message); }
+  }
+
+  // ---------- Filtering ----------
+  function passes(kind, p) {
+    const f = filters;
+    if (kind === 'rent') {
+      if (f.bhk.size && !f.bhk.has(String(bhkKey(p.bhk)))) return false;
+      if (f.property_type.size && !f.property_type.has(p.property_type)) return false;
+      if (f.furnishing.size && !f.furnishing.has(p.furnishing)) return false;
+      if (f.min != null && p.rent < f.min) return false;
+      if (f.max != null && p.rent > f.max) return false;
+      return true;
+    }
+    if (kind === 'listing') {
+      if (f.listing_type.size && !f.listing_type.has(p.listing_type)) return false;
+      if (f.bhk.size && p.listing_type !== 'pg' && !f.bhk.has(String(bhkKey(p.bhk)))) return false;
+      if (f.property_type.size && !f.property_type.has(p.property_type)) return false;
+      if (f.furnishing.size && !f.furnishing.has(p.furnishing)) return false;
+      if (f.open_to.size) {
+        const whole = p.listing_type === 'whole';
+        const ok = [...f.open_to].some((o) =>
+          (o === 'family' && whole && p.tenant_pref !== 'bachelors') ||
+          (o === 'bachelors' && (!whole || p.tenant_pref !== 'family')) ||
+          (o === 'female' && (whole || p.gender_pref !== 'male')) ||
+          (o === 'male' && (whole || p.gender_pref !== 'female')));
+        if (!ok) return false;
+      }
+      if (f.min != null && p.rent < f.min) return false;
+      if (f.max != null && p.rent > f.max) return false;
+      return true;
+    }
+    if (f.listing_type.size && !f.listing_type.has(p.looking_for)) return false;
+    if (f.bhk.size && p.bhk != null && !f.bhk.has(String(bhkKey(p.bhk)))) return false;
+    if (f.min != null && p.budget < f.min) return false;
+    if (f.max != null && p.budget > f.max) return false;
     return true;
   }
 
+  // ---------- Rendering ----------
   function render() {
+    const kind = KIND_OF[mode];
     cluster.clearLayers();
-    const markers = pins.filter(passes).map((p) => {
-      const m = L.marker([p.lat, p.lng], { icon: pinIcon(p), title: `${inr(p.rent)} ${BHK_LABEL[bhkKey(p.bhk)]}` });
-      m.bindPopup(() => popupHtml(p), { maxWidth: 300 });
-      m.pinId = p.id;
+    markerById.clear();
+    const markers = data[kind].filter((p) => passes(kind, p)).map((p) => {
+      const m = L.marker([p.lat, p.lng], { icon: pinIcon(kind, p) });
+      // keep popups clear of the top bar / mode tabs and the bottom buttons
+      m.bindPopup(() => POPUP[kind](p), { maxWidth: 310, minWidth: 240, autoPanPaddingTopLeft: L.point(12, 130), autoPanPaddingBottomRight: L.point(12, 90) });
+      markerById.set(p.id, m);
       return m;
     });
     cluster.addLayers(markers);
+    $('countListings').textContent = data.listing.length ? data.listing.length : '';
+    $('countSeekers').textContent = data.seeker.length ? data.seeker.length : '';
     renderStats();
+    renderLegend();
     renderFilterBadge();
     renderSocietyList();
   }
 
   function renderStats() {
+    const kind = KIND_OF[mode];
     const b = map.getBounds();
-    const inView = pins.filter((p) => passes(p) && b.contains([p.lat, p.lng]));
-    const usable = inView.filter((p) => !p.is_outlier);
-    $('statsCount').textContent = `${inView.length} ${inView.length === 1 ? 'pin' : 'pins'}`;
+    const inView = data[kind].filter((p) => passes(kind, p) && b.contains([p.lat, p.lng]));
+    const body = $('statsBody');
+    const title = { rents: 'Rents in this view', listings: 'To-let in this view', seekers: 'People looking here' }[mode];
+    $('statsTitle').textContent = title;
+    $('statsCount').textContent = inView.length;
 
-    if (!usable.length) {
-      $('statsBody').innerHTML = pins.length
-        ? '<p class="empty">No rents in this view yet. Zoom out, change filters, or be the first — tap <strong>＋ Add my rent</strong>.</p>'
-        : '<p class="empty">The map is empty so far. Every pin helps the next tenant — tap <strong>＋ Add my rent</strong> to add yours.</p>';
+    if (mode === 'rents') {
+      const usable = inView.filter((p) => !p.is_outlier);
+      if (!usable.length) {
+        body.innerHTML = data.rent.length
+          ? '<p class="empty">No rents in this view yet. Zoom out, change filters, or add yours with <strong>＋ Add</strong>.</p>'
+          : '<p class="empty">The map is empty so far. Every rent helps the next tenant — tap <strong>＋ Add</strong> to share yours.</p>';
+        return;
+      }
+      const groups = {};
+      usable.forEach((p) => (groups[bhkKey(p.bhk)] ||= []).push(p.rent));
+      body.innerHTML = table(['Size', 'Median rent', 'Pins'], Object.keys(groups).sort((a, b) => a - b).map((k) => {
+        const r = groups[k];
+        const range = r.length >= 4 ? `<div class="range">${short(quantile(r, 0.25))}–${short(quantile(r, 0.75))} typical</div>` : '';
+        return [esc(BHK_LABEL[k]), `<strong>${inr(median(r))}</strong>${range}`, r.length];
+      }));
+      return;
+    }
+
+    const typeKey = mode === 'listings' ? 'listing_type' : 'looking_for';
+    const priceKey = mode === 'listings' ? 'rent' : 'budget';
+    if (!inView.length) {
+      body.innerHTML = mode === 'listings'
+        ? '<p class="empty">No places listed in this view yet. Own one? Tap <strong>＋ Add</strong> to list it free. Looking? Post what you need so owners can find you.</p>'
+        : '<p class="empty">Nobody is looking here yet. Tap <strong>＋ Add</strong> to post what you need — owners nearby can contact you.</p>';
       return;
     }
     const groups = {};
-    usable.forEach((p) => (groups[bhkKey(p.bhk)] ||= []).push(p.rent));
-    const rows = Object.keys(groups).sort((a, b) => a - b).map((k) => {
-      const r = groups[k];
-      const range = r.length >= 4 ? `<div class="range">${short(quantile(r, 0.25))}–${short(quantile(r, 0.75))} typical</div>` : '';
-      return `<tr><td>${esc(BHK_LABEL[k])}</td><td class="num"><strong>${inr(median(r))}</strong>${range}</td><td class="num muted">${r.length}</td></tr>`;
-    }).join('');
-    $('statsBody').innerHTML = `<table><thead><tr><th>Size</th><th class="num">Median rent</th><th class="num">Pins</th></tr></thead><tbody>${rows}</tbody></table>`;
+    inView.forEach((p) => (groups[p[typeKey]] ||= []).push(p[priceKey]));
+    body.innerHTML = table(['', mode === 'listings' ? 'Median rent' : 'Median budget', 'Posts'],
+      ['whole', 'room', 'pg'].filter((t) => groups[t]).map((t) => [esc(LT_SHORT[t]), `<strong>${inr(median(groups[t]))}</strong>`, groups[t].length]));
+  }
+  function table(head, rows) {
+    return `<table><thead><tr>${head.map((h, i) => `<th${i ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${
+      rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
   map.on('moveend', renderStats);
+
+  function renderLegend() {
+    const items = mode === 'rents'
+      ? Object.entries({ society: 'Society', builder_floor: 'Builder floor', independent: 'House', pg: 'PG' }).map(([k, v]) => [TYPE_COLOR[k], v])
+      : mode === 'listings'
+        ? Object.entries({ whole: 'Whole flat', room: 'Room', pg: 'PG bed' }).map(([k, v]) => [LT_COLOR[k], v])
+        : [[SEEKER_COLOR, 'Someone looking (their budget)']];
+    $('legend').innerHTML = items.map(([c, v]) => `<span><i class="dot" style="background:${c}"></i>${esc(v)}</span>`).join('');
+  }
 
   if (window.matchMedia('(max-width: 720px)').matches) {
     $('stats').classList.add('collapsed');
@@ -233,19 +422,38 @@
   });
 
   function renderFilterBadge() {
-    const n = filters.bhk.size + filters.property_type.size + filters.furnishing.size + (filters.min != null) + (filters.max != null);
+    const visible = (key) => {
+      const el = document.querySelector(`[data-filter="${key}"]`).closest('.field');
+      return !el.dataset.modes || el.dataset.modes.split(' ').includes(mode);
+    };
+    let n = 0;
+    for (const k of ['listing_type', 'bhk', 'property_type', 'furnishing', 'open_to']) if (visible(k)) n += filters[k].size;
+    n += (filters.min != null) + (filters.max != null);
     $('filterCount').hidden = n === 0;
     $('filterCount').textContent = n;
   }
 
   function renderSocietyList() {
-    const names = [...new Set(pins.map((p) => p.society).filter(Boolean))].sort();
+    const names = [...new Set([...data.rent, ...data.listing].map((p) => p.society).filter(Boolean))].sort();
     $('societyList').innerHTML = names.map((n) => `<option value="${esc(n)}"></option>`).join('');
   }
+
+  // ---------- Modes ----------
+  function setMode(m) {
+    mode = m;
+    document.body.dataset.mode = m;
+    document.querySelectorAll('.modes [data-mode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === m)));
+    document.querySelectorAll('#filterPanel [data-modes]').forEach((f) => (f.hidden = !f.dataset.modes.split(' ').includes(m)));
+    $('rentFilterLabel').textContent = m === 'seekers' ? 'Budget (₹/month)' : 'Rent (₹/month)';
+    map.closePopup();
+    render();
+  }
+  document.querySelectorAll('.modes [data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
   // ---------- Filters ----------
   $('filterBtn').addEventListener('click', () => ($('filterPanel').hidden ? open('filterPanel') : close('filterPanel')));
   document.querySelectorAll('[data-filter]').forEach((group) => {
+    group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
     group.addEventListener('click', (e) => {
       const btn = e.target.closest('button'); if (!btn) return;
       const set = filters[group.dataset.filter];
@@ -254,13 +462,13 @@
       else { set.add(v); btn.setAttribute('aria-pressed', 'true'); }
       render();
     });
-    group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   });
   const numOrNull = (v) => (v === '' || isNaN(+v) ? null : +v);
   $('fMin').addEventListener('input', (e) => { filters.min = numOrNull(e.target.value); render(); });
   $('fMax').addEventListener('input', (e) => { filters.max = numOrNull(e.target.value); render(); });
   $('clearFilters').addEventListener('click', () => {
-    filters.bhk.clear(); filters.property_type.clear(); filters.furnishing.clear(); filters.min = filters.max = null;
+    for (const k of ['listing_type', 'bhk', 'property_type', 'furnishing', 'open_to']) filters[k].clear();
+    filters.min = filters.max = null;
     $('fMin').value = $('fMax').value = '';
     document.querySelectorAll('[data-filter] button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
     render();
@@ -274,17 +482,15 @@
 
   function societyPlaces() {
     const by = {};
-    pins.forEach((p) => {
+    [...data.rent, ...data.listing].forEach((p) => {
       if (!p.society) return;
       const k = p.society.toLowerCase();
       (by[k] ||= { name: p.society, lat: 0, lng: 0, n: 0, kind: 'Society' });
       by[k].lat += p.lat; by[k].lng += p.lng; by[k].n += 1;
     });
-    return Object.values(by).map((s) => ({ ...s, lat: s.lat / s.n, lng: s.lng / s.n, sub: `${s.n} rent${s.n > 1 ? 's' : ''}` }));
+    return Object.values(by).map((s) => ({ ...s, lat: s.lat / s.n, lng: s.lng / s.n, sub: `Society · ${s.n} post${s.n > 1 ? 's' : ''}` }));
   }
-
   function normalize(s) { return s.toLowerCase().replace(/\bsec(tor)?\.?\s*/g, 'sector ').replace(/\s+/g, ' ').trim(); }
-
   function search(q) {
     const nq = normalize(q);
     if (!nq) return [];
@@ -298,11 +504,9 @@
       else if (p.aka && p.aka.some((a) => normalize(a).includes(nq))) score = 3;
       return { p, score };
     }).filter((x) => x.score >= 0);
-    // "sector 5" should rank Sector 5 above Sector 50..59
     scored.sort((a, b) => a.score - b.score || a.p.name.length - b.p.name.length || a.p.name.localeCompare(b.p.name, 'en', { numeric: true }));
     return scored.slice(0, 8).map((x) => x.p);
   }
-
   function showList() {
     if (!results.length) { list.hidden = true; return; }
     list.innerHTML = results.map((r, i) =>
@@ -320,32 +524,88 @@
   });
   input.addEventListener('blur', () => setTimeout(() => (list.hidden = true), 150));
   list.addEventListener('mousedown', (e) => { const li = e.target.closest('li'); if (li) go(results[+li.dataset.i]); });
-
   $('searchForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (results.length) { go(results[Math.max(active, 0)]); return; }
     const q = input.value.trim();
     if (!q) return;
-    // Fallback: OpenStreetMap's free geocoder (fair use: one request per search).
-    try {
+    try { // fallback: OpenStreetMap's free geocoder (fair use: one request per search)
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&bounded=1&viewbox=76.80,28.60,77.20,28.30&q=${encodeURIComponent(q + ', Gurugram')}`;
-      const r = await fetch(url, { headers: { Accept: 'application/json' } });
-      const j = await r.json();
+      const j = await (await fetch(url, { headers: { Accept: 'application/json' } })).json();
       if (j[0]) go({ name: q, lat: +j[0].lat, lng: +j[0].lon });
       else toast(`Couldn't find "${q}" in Gurgaon.`);
     } catch { toast('Search is unavailable right now.'); }
   });
 
-  // ---------- Add a rent ----------
-  function startPlacing() {
-    placing = true;
+  // ---------- Forms (chips, conditional fields) ----------
+  const vals = { rentForm: {}, listingForm: {}, seekerForm: {} };
+
+  document.querySelectorAll('.deposit-select').forEach((s) => {
+    s.innerHTML = '<option value="">—</option><option value="0">None</option>' +
+      [1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n} month${n > 1 ? 's' : ''}</option>`).join('') +
+      '<option value="10">10+ months</option>';
+  });
+
+  function matchesCond(form, cond) {
+    const [key, vs] = cond.split('=');
+    return vs.split(',').includes(String(vals[form.id][key]));
+  }
+  function applyConditions(form) {
+    form.querySelectorAll('[data-show-when]').forEach((el) => (el.hidden = !matchesCond(form, el.dataset.showWhen)));
+    form.querySelectorAll('[data-hide-when]').forEach((el) => (el.hidden = matchesCond(form, el.dataset.hideWhen)));
+    form.querySelectorAll('[data-label-when]').forEach((el) => {
+      const parts = el.dataset.labelWhen.split('|');
+      const fallback = parts.pop();
+      const hit = parts.find((p) => matchesCond(form, p.slice(0, p.indexOf(':'))));
+      el.textContent = hit ? hit.slice(hit.indexOf(':') + 1) : fallback;
+    });
+  }
+
+  document.querySelectorAll('form [data-input]').forEach((group) => {
+    const form = group.closest('form');
+    group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    group.addEventListener('click', (e) => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      const key = group.dataset.input;
+      const already = btn.getAttribute('aria-pressed') === 'true';
+      group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+      if (already) delete vals[form.id][key];
+      else { vals[form.id][key] = btn.dataset.v; btn.setAttribute('aria-pressed', 'true'); }
+      applyConditions(form);
+      if (form.id === 'rentForm') updateRentHint();
+      if (form.id === 'seekerForm') updateBudgetHint();
+    });
+  });
+
+  function resetForm(form) {
+    form.reset();
+    vals[form.id] = {};
+    form.querySelectorAll('[data-input] button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    form.querySelectorAll('.form-error').forEach((e) => (e.hidden = true));
+    form.querySelectorAll('.hint').forEach((h) => { h.textContent = ''; h.className = 'hint'; });
+    form.querySelectorAll('details.more').forEach((d) => (d.open = false));
+    const m = me();
+    form.querySelectorAll('input[autocomplete="name"]').forEach((i) => (i.value = m.name || ''));
+    form.querySelectorAll('input[autocomplete="tel"]').forEach((i) => (i.value = m.phone || ''));
+    applyConditions(form);
+  }
+  function pick(form, key) { return vals[form][key]; }
+  const bool = (v) => (v == null ? null : v === 'true');
+  const int = (v) => (v == null || v === '' ? null : +v);
+  function formError(form, msg) { const e = $(form).querySelector('.form-error'); e.textContent = msg; e.hidden = !msg; }
+
+  // ---------- Placing a new post ----------
+  const PLACE_TEXT = { rent: 'Tap the map where you live', listing: 'Tap the map where your place is', seeker: 'Tap the map where you want to live' };
+  function startPlacing(kind) {
+    placingKind = kind;
     document.body.classList.add('placing');
+    $('placingText').textContent = PLACE_TEXT[kind];
     $('placingHint').hidden = false;
     $('addBtn').hidden = true;
-    if (map.getZoom() < 14) toast('Zoom in close to your building, then tap it.');
+    if (map.getZoom() < 14) toast(kind === 'seeker' ? 'Tap the area you want — we match places within 3 km.' : 'Zoom in close to the building, then tap it.');
   }
   function stopPlacing() {
-    placing = false;
+    placingKind = null;
     document.body.classList.remove('placing');
     $('placingHint').hidden = true;
     $('addBtn').hidden = false;
@@ -354,55 +614,33 @@
     if (draftMarker) { map.removeLayer(draftMarker); draftMarker = null; }
     draftLatLng = null;
   }
-  $('addBtn').addEventListener('click', startPlacing);
+  $('addBtn').addEventListener('click', () => open('addMenu'));
   $('cancelPlacing').addEventListener('click', stopPlacing);
+  document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => { close('addMenu'); startPlacing(b.dataset.add); }));
+  $('myPostsBtn').addEventListener('click', () => { close('addMenu'); showMyPosts(); });
 
+  const FORM_FOR = { rent: ['rentModal', 'rentForm'], listing: ['listingModal', 'listingForm'], seeker: ['seekerModal', 'seekerForm'] };
   map.on('click', (e) => {
-    if (!placing) return;
+    if (!placingKind) return;
     if (!BOUNDS.contains(e.latlng)) { toast('That spot is outside Gurgaon — this map only covers Gurugram for now.'); return; }
+    const kind = placingKind;
     stopPlacing();
     draftLatLng = e.latlng;
     draftMarker = L.marker(e.latlng, { icon: L.divIcon({ className: 'rent-icon', html: '<div class="new-pin-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(map);
-    resetForm();
-    open('formModal');
-    setTimeout(() => $('iRent').focus(), 50);
+    const [modal, form] = FORM_FOR[kind];
+    resetForm($(form));
+    open(modal);
   });
 
-  // chip inputs inside the form (single-select, click again to unselect)
-  const formVals = {};
-  document.querySelectorAll('[data-input]').forEach((group) => {
-    group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-    group.addEventListener('click', (e) => {
-      const btn = e.target.closest('button'); if (!btn) return;
-      const key = group.dataset.input;
-      const already = btn.getAttribute('aria-pressed') === 'true';
-      group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-      if (already) delete formVals[key];
-      else { formVals[key] = btn.dataset.v; btn.setAttribute('aria-pressed', 'true'); }
-      if (key === 'property_type') $('societyField').hidden = formVals.property_type === 'independent';
-      if (key === 'bhk') updateRentHint();
-    });
-  });
-
-  function resetForm() {
-    $('pinForm').reset();
-    Object.keys(formVals).forEach((k) => delete formVals[k]);
-    document.querySelectorAll('[data-input] button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-    $('societyField').hidden = false;
-    $('formError').hidden = true;
-    $('rentHint').textContent = ''; $('rentHint').className = 'hint';
-    document.querySelector('details.more').open = false;
-  }
-
+  // ---------- Rent report ----------
   function updateRentHint() {
     const hint = $('rentHint');
     hint.className = 'hint'; hint.textContent = '';
-    if (!draftLatLng || formVals.bhk == null) return;
-    const comps = nearbyComparable(draftLatLng, +formVals.bhk);
-    if (comps.length >= 3) {
-      hint.textContent = `Nearby ${BHK_LABEL[bhkKey(formVals.bhk)]}s (within ${NEARBY_KM} km) go for a median of ${inr(median(comps))}.`;
-    }
-    const rent = +$('iRent').value;
+    const bhk = pick('rentForm', 'bhk');
+    if (!draftLatLng || bhk == null) return;
+    const comps = nearbyRents(draftLatLng, +bhk);
+    if (comps.length >= 3) hint.textContent = `Nearby ${BHK_LABEL[bhkKey(bhk)]}s (within ${NEARBY_KM} km) go for a median of ${inr(median(comps))}.`;
+    const rent = +$('rRent').value;
     if (rent && comps.length >= 5) {
       const med = median(comps);
       if (rent > med * 2 || rent < med * 0.5) {
@@ -411,77 +649,347 @@
       }
     }
   }
-  $('iRent').addEventListener('input', updateRentHint);
+  $('rRent').addEventListener('input', updateRentHint);
 
-  $('pinForm').addEventListener('submit', async (e) => {
+  $('rentForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const err = $('formError');
-    const rent = Math.round(+$('iRent').value);
+    const F = 'rentForm';
+    const rent = Math.round(+$('rRent').value);
     const problems = [];
-    if (formVals.bhk == null) problems.push('bedrooms');
+    if (pick(F, 'bhk') == null) problems.push('bedrooms');
     if (!rent || rent < 1000 || rent > 1000000) problems.push('a monthly rent between ₹1,000 and ₹10,00,000');
-    if (!formVals.property_type) problems.push('property type');
-    if (!formVals.furnishing) problems.push('furnishing');
-    if (problems.length) { err.textContent = 'Please add ' + problems.join(', ') + '.'; err.hidden = false; return; }
-    if (!draftLatLng) { err.textContent = 'Pick a spot on the map first.'; err.hidden = false; return; }
+    if (!pick(F, 'property_type')) problems.push('property type');
+    if (!pick(F, 'furnishing')) problems.push('furnishing');
+    if (problems.length) return formError(F, 'Please add ' + problems.join(', ') + '.');
+    if (!draftLatLng) return formError(F, 'Pick a spot on the map first.');
 
-    // Outlier check against nearby rents of the same size.
     let isOutlier = false;
-    const comps = nearbyComparable(draftLatLng, +formVals.bhk);
+    const comps = nearbyRents(draftLatLng, +pick(F, 'bhk'));
     if (comps.length >= 5) {
       const med = median(comps);
       if (rent > med * 2 || rent < med * 0.5) {
-        const ok = confirm(`${inr(rent)} is ${rent > med ? 'more than double' : 'less than half'} the median nearby (${inr(med)}).\n\nIf it's correct, press OK — it will be shown but kept out of averages.`);
-        if (!ok) return;
+        if (!confirm(`${inr(rent)} is ${rent > med ? 'more than double' : 'less than half'} the median nearby (${inr(med)}).\n\nIf it's correct, press OK — it will be shown but kept out of averages.`)) return;
         isOutlier = true;
       }
     }
-
-    const pin = {
-      lat: draftLatLng.lat, lng: draftLatLng.lng,
-      bhk: +formVals.bhk, rent,
-      property_type: formVals.property_type, furnishing: formVals.furnishing,
-      society: formVals.property_type === 'independent' ? null : ($('iSociety').value.trim() || null),
-      maintenance_included: formVals.maintenance_included == null ? null : formVals.maintenance_included === 'true',
-      deposit_months: $('iDeposit').value === '' ? null : +$('iDeposit').value,
-      power_backup: formVals.power_backup || null,
-      parking: formVals.parking == null ? null : +formVals.parking,
-      tenant_type: formVals.tenant_type || null,
-      note: $('iNote').value.trim() || null,
+    const type = pick(F, 'property_type');
+    await submit(F, 'rent', {
+      lat: draftLatLng.lat, lng: draftLatLng.lng, bhk: +pick(F, 'bhk'), rent,
+      property_type: type, furnishing: pick(F, 'furnishing'),
+      society: type === 'independent' ? null : ($('rSociety').value.trim() || null),
+      maintenance_included: bool(pick(F, 'maintenance_included')),
+      deposit_months: int($('rDeposit').value),
+      power_backup: pick(F, 'power_backup') || null,
+      parking: int(pick(F, 'parking')),
+      tenant_type: pick(F, 'tenant_type') || null,
+      note: $('rNote').value.trim() || null,
       is_outlier: isOutlier,
-    };
-
-    const btn = $('submitBtn');
-    btn.disabled = true; btn.textContent = 'Pinning…';
-    try {
-      const saved = await Store.add(pin);
-      pins.unshift(saved);
-      close('formModal');
-      render();
-      toast('Pinned! Thank you — this helps the next tenant negotiate.');
-    } catch (ex) {
-      err.textContent = ex.message || 'Something went wrong. Please try again.'; err.hidden = false;
-    } finally {
-      btn.disabled = false; btn.textContent = 'Pin my rent';
-    }
+    }, 'rentModal', () => toast('Pinned! Thank you — this helps the next tenant negotiate.'));
   });
+
+  // ---------- Listing ----------
+  $('listingForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const F = 'listingForm';
+    const lt = pick(F, 'listing_type');
+    const rent = Math.round(+$('lRent').value);
+    const name = $('lName').value.trim();
+    const phone = normPhone($('lPhone').value);
+    const problems = [];
+    if (!lt) problems.push('what you are renting out');
+    if (lt && lt !== 'pg' && !pick(F, 'property_type')) problems.push('property type');
+    if (lt !== 'pg' && pick(F, 'bhk') == null) problems.push('flat size');
+    if (!rent || rent < 1000 || rent > 1000000) problems.push('a rent between ₹1,000 and ₹10,00,000');
+    if (!pick(F, 'furnishing')) problems.push('furnishing');
+    if (!pick(F, 'available_from')) problems.push('when it is available');
+    if (name.length < 2) problems.push('your name');
+    if (!validPhone(phone)) problems.push('a valid 10-digit mobile number');
+    if (problems.length) return formError(F, 'Please add ' + problems.join(', ') + '.');
+    if (!draftLatLng) return formError(F, 'Pick a spot on the map first.');
+    rememberMe(name, phone);
+    const roomish = lt === 'room' || lt === 'pg';
+    await submit(F, 'listing', {
+      lat: draftLatLng.lat, lng: draftLatLng.lng,
+      listing_type: lt, property_type: lt === 'pg' ? 'pg' : pick(F, 'property_type'),
+      bhk: lt === 'pg' ? 1 : +pick(F, 'bhk'), rent, furnishing: pick(F, 'furnishing'), available_from: pick(F, 'available_from'),
+      contact_name: name, contact_phone: phone,
+      deposit_months: int($('lDeposit').value),
+      society: $('lSociety').value.trim() || null,
+      tenant_pref: lt === 'whole' ? (pick(F, 'tenant_pref') || null) : null,
+      gender_pref: roomish ? (pick(F, 'gender_pref') || null) : null,
+      food_pref: roomish ? (pick(F, 'food_pref') || null) : null,
+      smoking_ok: roomish ? bool(pick(F, 'smoking_ok')) : null,
+      parking: int(pick(F, 'parking')),
+      power_backup: pick(F, 'power_backup') || null,
+      maintenance_included: bool(pick(F, 'maintenance_included')),
+      description: $('lDesc').value.trim() || null,
+    }, 'listingModal', (saved) => {
+      setMode('listings');
+      showMatchesFor('listing', saved, true);
+    });
+  });
+
+  // ---------- Seeker ----------
+  function updateBudgetHint() {
+    const hint = $('budgetHint');
+    hint.textContent = '';
+    const bhk = pick('seekerForm', 'bhk');
+    if (!draftLatLng || pick('seekerForm', 'looking_for') !== 'whole' || bhk == null || bhk === '') return;
+    const comps = nearbyRents(draftLatLng, +bhk);
+    if (comps.length >= 3) hint.textContent = `Tenants nearby pay a median of ${inr(median(comps))} for a ${BHK_LABEL[bhkKey(bhk)]}.`;
+  }
+
+  $('seekerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const F = 'seekerForm';
+    const lf = pick(F, 'looking_for');
+    const budget = Math.round(+$('sBudget').value);
+    const name = $('sName').value.trim();
+    const phone = normPhone($('sPhone').value);
+    const problems = [];
+    if (!lf) problems.push('what you are looking for');
+    if (!budget || budget < 1000 || budget > 1000000) problems.push('a budget between ₹1,000 and ₹10,00,000');
+    if (!pick(F, 'move_in')) problems.push('when you want to move');
+    if (name.length < 2) problems.push('your name');
+    if (!validPhone(phone)) problems.push('a valid 10-digit mobile number');
+    if (problems.length) return formError(F, 'Please add ' + problems.join(', ') + '.');
+    if (!draftLatLng) return formError(F, 'Pick a spot on the map first.');
+    rememberMe(name, phone);
+    const roomish = lf === 'room' || lf === 'pg';
+    const bhk = pick(F, 'bhk');
+    await submit(F, 'seeker', {
+      lat: draftLatLng.lat, lng: draftLatLng.lng,
+      looking_for: lf, budget, move_in: pick(F, 'move_in'),
+      contact_name: name, contact_phone: phone,
+      bhk: lf === 'whole' && bhk != null && bhk !== '' ? +bhk : null,
+      tenant_type: lf === 'whole' ? (pick(F, 'tenant_type') || null) : null,
+      gender: roomish ? (pick(F, 'gender') || null) : null,
+      food: roomish ? (pick(F, 'food') || null) : null,
+      smoker: roomish ? bool(pick(F, 'smoker')) : null,
+      needs_parking: bool(pick(F, 'needs_parking')),
+      about: $('sAbout').value.trim() || null,
+    }, 'seekerModal', (saved) => {
+      setMode('listings');
+      showMatchesFor('seeker', saved, true);
+    });
+  });
+
+  async function submit(formId, kind, item, modalId, after) {
+    const btn = $(formId).querySelector('button[type="submit"]');
+    const label = btn.textContent;
+    formError(formId, '');
+    btn.disabled = true; btn.textContent = 'Posting…';
+    try {
+      const saved = await Store.add(kind, item);
+      data[kind].unshift(saved);
+      close(modalId);
+      render();
+      after(saved);
+    } catch (ex) {
+      formError(formId, ex.message || 'Something went wrong. Please try again.');
+    } finally {
+      btn.disabled = false; btn.textContent = label;
+    }
+  }
+
+  // ---------- Matching ----------
+  function isMatch(l, s) {
+    if (l.listing_type !== s.looking_for) return false;
+    if (km(l, s) > MATCH_KM) return false;
+    if (l.rent > s.budget * 1.1) return false;
+    if (s.needs_parking && l.parking === 0) return false;
+    if (l.listing_type === 'whole') {
+      if (s.bhk != null && (bhkKey(s.bhk) >= 4 ? bhkKey(l.bhk) < 4 : bhkKey(l.bhk) !== bhkKey(s.bhk))) return false;
+      if (l.tenant_pref === 'family' && s.tenant_type === 'bachelors') return false;
+      if (l.tenant_pref === 'bachelors' && s.tenant_type === 'family') return false;
+    } else {
+      if ((l.gender_pref === 'male' || l.gender_pref === 'female') && s.gender && s.gender !== l.gender_pref) return false;
+      if (l.food_pref === 'veg' && s.food === 'nonveg') return false;
+      if (l.smoking_ok === false && s.smoker === true) return false;
+    }
+    return true;
+  }
+
+  function summary(kind, p) {
+    if (kind === 'listing') {
+      const size = p.listing_type === 'pg' ? 'PG bed' : p.listing_type === 'room' ? `Room in ${BHK_LABEL[bhkKey(p.bhk)]}` : `${BHK_LABEL[bhkKey(p.bhk)]} ${p.property_type === 'builder_floor' ? 'builder floor' : p.property_type === 'independent' ? 'house' : 'flat'}`;
+      return { title: `${inr(p.rent)} · ${size}`, sub: [p.society, FURN_LABEL[p.furnishing], WHEN_LABEL[p.available_from]].filter(Boolean).join(' · ') };
+    }
+    if (kind === 'seeker') {
+      const size = p.looking_for === 'whole' ? (p.bhk == null ? 'flat (any size)' : `${BHK_LABEL[bhkKey(p.bhk)]}${bhkKey(p.bhk) >= 4 ? '+' : ''} flat`) : p.looking_for === 'room' ? 'room' : 'PG';
+      return { title: `Wants a ${size} · up to ${inr(p.budget)}`, sub: [MOVE_LABEL[p.move_in], p.tenant_type === 'family' ? 'Family' : p.tenant_type === 'bachelors' ? 'Bachelor(s)' : null, p.gender === 'female' ? 'Woman' : p.gender === 'male' ? 'Man' : null].filter(Boolean).join(' · ') };
+    }
+    return { title: `${inr(p.rent)} · ${BHK_LABEL[bhkKey(p.bhk)]}`, sub: [p.society, TYPE_LABEL[p.property_type]].filter(Boolean).join(' · ') };
+  }
+
+  function resultItem(kind, p, from, { extraBtns = '', label = '', note = '' } = {}) {
+    const s = summary(kind, p);
+    const info = from ? `${fmtKm(km(from, p))} away` : note;
+    const contact = !Store.isMine(kind, p.id) && kind !== 'rent'
+      ? `<button type="button" class="btn btn-primary small" data-ract="contact" data-kind="${kind}" data-id="${esc(p.id)}">Contact</button>` : '';
+    return `<li><div class="r-main">${label ? `<span class="r-label">${esc(label)}</span>` : ''}<strong>${esc(s.title)}</strong><span class="muted small">${esc(s.sub)}</span>${info ? `<span class="dist">${esc(info)}</span>` : ''}</div>
+      <div class="r-btns"><button type="button" class="btn btn-ghost small" data-ract="view" data-kind="${kind}" data-id="${esc(p.id)}">Map</button>${contact}${extraBtns}</div></li>`;
+  }
+
+  function showResults(title, intro, itemsHtml, actionsHtml = '') {
+    $('resultsTitle').textContent = title;
+    $('resultsIntro').innerHTML = intro;
+    $('resultsList').innerHTML = itemsHtml || '';
+    $('resultsActions').innerHTML = actionsHtml;
+    open('resultsModal');
+  }
+  $('resultsModal').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ract]');
+    if (!b) return;
+    onAction(b.dataset.ract, b.dataset.kind, b.dataset.id);
+  });
+
+  function showMatchesFor(kind, item, justPosted = false) {
+    if (!item) return;
+    const targetKind = kind === 'seeker' ? 'listing' : 'seeker';
+    const found = data[targetKind]
+      .filter((x) => (kind === 'seeker' ? isMatch(x, item) : isMatch(item, x)))
+      .sort((a, b) => km(item, a) - km(item, b));
+    const lead = justPosted ? '<strong>Posted!</strong> ' : '';
+    if (kind === 'seeker') {
+      showResults(found.length ? `${found.length} place${found.length > 1 ? 's match' : ' matches'}` : 'No matching places yet',
+        found.length
+          ? `${lead}Within ${MATCH_KM} km and your budget. Tap <em>Contact</em> to call or WhatsApp the owner.`
+          : `${lead}Nothing within ${MATCH_KM} km fits right now. Your search stays on the map for 30 days so owners can contact you — check back from <em>＋ Add → My posts</em>, or try a higher budget.`,
+        found.map((x) => resultItem('listing', x, item)).join(''),
+        justPosted ? '<button type="button" class="btn btn-ghost" data-act-share-site>Share this site</button>' : '');
+    } else {
+      showResults(found.length ? `${found.length} ${found.length > 1 ? 'people are' : 'person is'} looking nearby` : 'Nobody matching is looking yet',
+        found.length
+          ? `${lead}They want a place like yours within ${MATCH_KM} km and can afford it. Contact them before someone else does.`
+          : `${lead}Your listing is live for 45 days. People who match will find it — share it on WhatsApp groups (RWA, office, flat-hunting groups) to get calls faster.`,
+        found.map((x) => resultItem('seeker', x, item)).join(''),
+        `<button type="button" class="btn btn-wa" data-ract="share" data-kind="listing" data-id="${esc(item.id)}">Share on WhatsApp</button>`);
+    }
+    const s = $('resultsActions').querySelector('[data-act-share-site]');
+    if (s) s.addEventListener('click', () => shareText('Real rents + flats & flatmates from owners in Gurgaon, no brokers:', siteUrl()));
+  }
+
+  function showMyPosts() {
+    const parts = [];
+    for (const kind of ['listing', 'seeker', 'rent']) {
+      const ids = new Set(Store.myIds(kind));
+      data[kind].filter((p) => ids.has(p.id)).forEach((p) => {
+        let btns = '';
+        if (kind === 'listing') btns = `<button type="button" class="btn btn-ghost small" data-ract="matches" data-kind="listing" data-id="${esc(p.id)}">People looking</button><button type="button" class="btn btn-ghost small" data-ract="rented" data-kind="listing" data-id="${esc(p.id)}">Rented</button>`;
+        if (kind === 'seeker') btns = `<button type="button" class="btn btn-ghost small" data-ract="matches" data-kind="seeker" data-id="${esc(p.id)}">Matches</button>`;
+        btns += `<button type="button" class="btn btn-ghost small danger" data-ract="delete" data-kind="${kind}" data-id="${esc(p.id)}">Delete</button>`;
+        const label = { listing: 'Your listing', seeker: 'Your search', rent: 'Your rent report' }[kind];
+        const note = p.expires_at ? `${daysLeft(p.expires_at)} days left` : '';
+        parts.push(resultItem(kind, p, null, { extraBtns: btns, label, note }));
+      });
+    }
+    showResults('My posts', parts.length
+      ? 'Posts made from this browser. Only this browser can edit or delete them.'
+      : "You haven't posted anything from this browser yet (or your posts have expired).", parts.join(''));
+  }
+
+  // ---------- Contact ----------
+  let contactTarget = null;
+  function openContact(kind, id) {
+    contactTarget = { kind, id };
+    const cached = readJSON('gr_revealed', {})[`${kind}:${id}`];
+    $('contactTitle').textContent = kind === 'listing' ? 'Contact the owner' : 'Contact this person';
+    const form = $('contactForm');
+    form.querySelector('.form-error').hidden = true;
+    const m = me();
+    $('cName').value = m.name || '';
+    $('cPhone').value = m.phone || '';
+    if (cached) showContact(cached); else { $('contactAsk').hidden = false; $('contactResult').hidden = true; }
+    open('contactModal');
+  }
+  function showContact(c) {
+    const { kind, id } = contactTarget;
+    const item = data[kind].find((x) => x.id === id);
+    $('contactName').textContent = c.name;
+    $('contactPhone').textContent = prettyPhone(c.phone);
+    $('contactCall').href = `tel:+91${c.phone}`;
+    let msg;
+    if (kind === 'listing' && item) {
+      const s = summary('listing', item);
+      msg = `Hi ${c.name}, I saw your ${s.title.split(' · ')[1]} for ${inr(item.rent)}/month on Gurgaon Rent. Is it still available?`;
+    } else {
+      msg = `Hi ${c.name}, I saw on Gurgaon Rent that you're looking for a place. I may have one that suits you.`;
+    }
+    $('contactWa').href = `https://wa.me/91${c.phone}?text=${encodeURIComponent(msg)}`;
+    $('contactAsk').hidden = true;
+    $('contactResult').hidden = false;
+  }
+  $('contactForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('contactForm').querySelector('.form-error');
+    const name = $('cName').value.trim();
+    const phone = normPhone($('cPhone').value);
+    if (name.length < 2 || !validPhone(phone)) { err.textContent = 'Please enter your name and a valid 10-digit mobile number.'; err.hidden = false; return; }
+    rememberMe(name, phone);
+    const btn = $('contactForm').querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      const c = await Store.revealContact(contactTarget.kind, contactTarget.id, name, phone);
+      const cache = readJSON('gr_revealed', {}); cache[`${contactTarget.kind}:${contactTarget.id}`] = c; writeJSON('gr_revealed', cache);
+      showContact(c);
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    finally { btn.disabled = false; }
+  });
+
+  // ---------- Share / deep links ----------
+  function siteUrl() { return location.origin + location.pathname; }
+  function shareText(text, url) {
+    if (navigator.share) { navigator.share({ text, url }).catch(() => {}); return; }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text + ' ' + url)}`, '_blank', 'noopener');
+  }
+  function share(kind, id) {
+    const p = data[kind].find((x) => x.id === id);
+    if (!p) return;
+    const s = summary(kind, p);
+    const near = nearestPlace(p);
+    shareText(`To-let in Gurgaon${near ? ' near ' + near : ''}: ${s.title}${p.society ? ' in ' + p.society : ''}. Direct from owner, no brokerage —`, `${siteUrl()}?l=${id}`);
+  }
+  function nearestPlace(p) {
+    let best = null, bd = Infinity;
+    for (const pl of PLACES) { const d = km(p, pl); if (d < bd) { bd = d; best = pl; } }
+    return best && bd < 2 ? best.name : null;
+  }
+  function focusItem(kind, id) {
+    if (MODE_OF[kind] !== mode) setMode(MODE_OF[kind]);
+    let m = markerById.get(id);
+    if (!m) { // hidden by filters: clear them and retry
+      $('clearFilters').click();
+      m = markerById.get(id);
+    }
+    if (!m) { toast('That post is no longer on the map.'); return; }
+    // Jump without animation first; opening a popup mid-zoom-animation can silently fail.
+    map.setView(m.getLatLng(), Math.max(map.getZoom(), 17), { animate: false });
+    setTimeout(() => cluster.zoomToShowLayer(m, () => m.openPopup()), 60);
+  }
 
   // ---------- About ----------
   $('aboutBtn').addEventListener('click', () => open('aboutModal'));
-  if (!localStorage.getItem('gr_seen_about')) {
-    open('aboutModal');
-    localStorage.setItem('gr_seen_about', '1');
-  }
 
   // ---------- Boot ----------
   $('demoBanner').hidden = Store.live;
+  setMode('rents');
   (async function load() {
-    try {
-      pins = await Store.list();
-    } catch (ex) {
-      toast(ex.message);
+    const results = await Promise.allSettled([Store.list('rent'), Store.list('listing'), Store.list('seeker')]);
+    ['rent', 'listing', 'seeker'].forEach((k, i) => {
+      if (results[i].status === 'fulfilled') data[k] = results[i].value;
+      else toast(results[i].reason.message);
+    });
+    const params = new URLSearchParams(location.search);
+    const deepL = params.get('l'), deepS = params.get('s');
+    if (deepL || deepS) {
+      history.replaceState(null, '', location.pathname);
+      render();
+      focusItem(deepL ? 'listing' : 'seeker', deepL || deepS);
+    } else {
+      render();
+      if (!localStorage.getItem('gr_seen_about')) { open('aboutModal'); localStorage.setItem('gr_seen_about', '1'); }
     }
-    render();
-    window.GR_DEBUG = { map, get pins() { return pins; } };
+    window.GR_DEBUG = { map, data, setMode, get mode() { return mode; } };
   })();
 })();
