@@ -21,9 +21,16 @@ where expires_at > now() and reports < 3;
 grant select on public.public_seekers to anon, authenticated;
 
 -- Replace add_seeker with a version that accepts p_wants_partner.
--- (Drop first so there's exactly one add_seeker — two overloads would confuse the API.)
-drop function if exists public.add_seeker(double precision, double precision, text, integer, text, text, text,
-  smallint, text, text, text, boolean, boolean, text);
+-- Drop EVERY existing add_seeker first (whatever its parameters) so exactly one remains —
+-- two overloads would confuse the API. Safe to run this file again.
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p
+           where p.proname = 'add_seeker' and p.pronamespace = 'public'::regnamespace loop
+    execute 'drop function ' || f.sig;
+  end loop;
+end $$;
 
 create or replace function public.add_seeker(
   p_lat double precision, p_lng double precision,
@@ -48,4 +55,8 @@ begin
   returning seekers.id, seekers.delete_token;
 end $$;
 
-grant execute on function public.add_seeker to anon, authenticated;
+grant execute on function public.add_seeker(double precision, double precision, text, integer, text, text, text,
+  smallint, text, text, text, boolean, boolean, text, boolean) to anon, authenticated;
+
+-- Tell the API layer to pick up the new function right away.
+notify pgrst, 'reload schema';
