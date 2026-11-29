@@ -57,6 +57,12 @@
         <button type="button" data-v="0">1RK</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5+</button>
       </div>
     </div>
+    <div class="field" data-modes="seekers">
+      <span class="label">Flatmate partners</span>
+      <div class="chips" data-filter="partner">
+        <button type="button" data-v="yes">👥 Only people wanting a flatmate</button>
+      </div>
+    </div>
     <div class="field" data-modes="rents listings">
       <span class="label">Type</span>
       <div class="chips" data-filter="property_type">
@@ -157,6 +163,10 @@
         <button type="button" class="choice" data-add="seeker">
           <span class="choice-icon">🔍</span>
           <span><strong>I'm looking for a flat, room or PG</strong><small>Set your budget — see matching flats nearby right away, and owners can find you.</small></span>
+        </button>
+        <button type="button" class="choice" data-add="partner">
+          <span class="choice-icon">👥</span>
+          <span><strong>Find a flatmate to rent with</strong><small>Meet people with a similar budget who want the same area. Swap numbers, then hunt flats or PGs together.</small></span>
         </button>
         <button type="button" class="choice" data-add="listing">
           <span class="choice-icon">🏠</span>
@@ -381,20 +391,27 @@
         <h2 id="seekerTitle">What are you looking for?</h2>
         <button class="close" type="button" data-close="seekerModal" aria-label="Close">×</button>
       </div>
-      <div class="field">
+      <p class="partner-intro small" hidden>Pin where you want to live. We'll show people nearby with a similar budget who also want a flatmate — swap numbers, then hunt for a flat or PG together.</p>
+      <div class="field lf-field">
         <span class="label">I'm looking for *</span>
         <div class="chips" data-input="looking_for">
           <button type="button" data-v="whole">Whole flat / house</button><button type="button" data-v="room">A room in a shared flat</button><button type="button" data-v="pg">PG</button>
         </div>
       </div>
-      <div class="field" data-show-when="looking_for=whole">
-        <span class="label">Flat size</span>
+      <div class="field lf-field" data-show-when="looking_for=room,pg">
+        <span class="label">Also find a flatmate to rent a flat together?</span>
+        <div class="chips" data-input="wants_partner">
+          <button type="button" data-v="true">Yes, team me up</button><button type="button" data-v="false">No</button>
+        </div>
+      </div>
+      <div class="field" data-show-when="looking_for=whole;wants_partner=true">
+        <span class="label" data-label-when="wants_partner=true:Flat size you'd rent together|Flat size">Flat size</span>
         <div class="chips" data-input="bhk">
           <button type="button" data-v="">Any</button><button type="button" data-v="0">1RK</button><button type="button" data-v="1">1 BHK</button><button type="button" data-v="2">2 BHK</button><button type="button" data-v="3">3 BHK</button><button type="button" data-v="4">4+ BHK</button>
         </div>
       </div>
       <div class="field">
-        <label class="label" for="sBudget" data-label-when="looking_for=room:Max budget per room (₹/month) *|looking_for=pg:Max budget per bed (₹/month) *|Max budget (₹/month) *">Max budget (₹/month) *</label>
+        <label class="label" for="sBudget" data-label-when="wants_partner=true:Your share of the rent (₹/month) *|looking_for=room:Max budget per room (₹/month) *|looking_for=pg:Max budget per bed (₹/month) *|Max budget (₹/month) *">Max budget (₹/month) *</label>
         <input id="sBudget" type="number" min="1000" max="1000000" step="500" inputmode="numeric" placeholder="e.g. 30000" />
         <span class="hint" id="budgetHint"></span>
       </div>
@@ -451,7 +468,7 @@
           <label class="label" for="sPhone">Mobile number *</label>
           <input id="sPhone" type="tel" maxlength="14" autocomplete="tel" inputmode="tel" placeholder="10-digit mobile" />
         </div>
-        <p class="small muted">Owners with a matching place can contact you. Your number is never shown on the map — only to people who give their own name and number first. Your search disappears after 30 days.</p>
+        <p class="small muted"><span id="seekerWho">Owners with a matching place can contact you.</span> Your number is never shown on the map — only to people who give their own name and number first. Your search disappears after 30 days.</p>
       </div>
 
       <p class="form-error" role="alert" hidden></p>

@@ -26,6 +26,13 @@ The map has three tabs:
 - **Self-service** — *Mark rented*, *Delete*, see matches. Listings expire after 45 days, searches after 30.
 - **Limits** — 5 active listings and 3 active searches per phone number.
 
+### Find a flatmate to rent with
+- **＋ Add → 👥 Find a flatmate to rent with** — pin the area you want, give your share of the rent, the flat size you'd take together, and your gender / food / smoking. (Room or PG seekers can also tick *"Also find a flatmate to rent a flat together?"*.)
+- **Partner matching** — people who also want a flatmate within 3 km, same gender (when both said), budgets within 1.6× of each other. Different food, smoking or flat-size choices are shown as a note, not hidden.
+- **Places to rent together** — whole flats of that size within your combined budget (not families-only), plus rooms/PG beds within your own share — and what that flat size costs nearby per person, from real rent reports.
+- **Team up** — the same name+number contact as listings, with a pre-filled WhatsApp: *"…you're looking for a flatmate around here — I'm looking too. Want to team up?"*
+- Partner seekers show as pink 👥 pins on the **Looking** tab, with a filter to show only them.
+
 ### Map tools and onboarding
 - **How-to tour** — 5 short steps on the first visit (spotlights the tabs, search, ＋ Add and tools). Skip, ×, Esc or tapping outside exits at any step; replay from the **How to** button or *? → Take the tour*.
 - **Metro** — Yellow Line (Gurgaon section) and Rapid Metro with all stations, from OpenStreetMap ([`js/metro.js`](js/metro.js)). Rent and listing popups show the nearest station within 2 km (e.g. "🚇 200 m to IFFCO Chowk").
@@ -60,7 +67,7 @@ Open the address it prints. With no Supabase keys it runs in **demo mode**: pins
 
 ### 1. Database — Supabase (free)
 1. Create an account at <https://supabase.com> → **New project** (pick the Mumbai region).
-2. Open **SQL Editor → New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql), press **Run**. Then do the same in a new query with [`supabase/002_listings_and_seekers.sql`](supabase/002_listings_and_seekers.sql) (listings, seekers, contact).
+2. Open **SQL Editor → New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql), press **Run**. Then do the same in a new query with [`supabase/002_listings_and_seekers.sql`](supabase/002_listings_and_seekers.sql) (listings, seekers, contact), and then [`supabase/003_flatmate_partners.sql`](supabase/003_flatmate_partners.sql) (flatmate partners).
 3. Go to **Project Settings → API** and copy the **Project URL** and the **anon public** key.
 4. Paste them into [`js/config.js`](js/config.js). The anon key is meant to be public — the database only lets it read the rounded view and call the add/delete/report functions.
 
@@ -86,6 +93,7 @@ js/store.js           data layer: Supabase REST via fetch, or localStorage in de
 js/app.js             map, pins, stats, search, filters, add/report/delete
 supabase/schema.sql   rent reports: table, privacy view, add/delete/report functions
 supabase/002_listings_and_seekers.sql   listings, seekers, contact reveal (rate-limited)
+supabase/003_flatmate_partners.sql      wants_partner flag on seekers + updated add_seeker
 ```
 
 ## Free-tier limits to know

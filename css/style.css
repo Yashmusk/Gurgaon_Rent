@@ -382,3 +382,12 @@ body.placing .leaflet-container { cursor: crosshair; }
   .tool svg { width: 18px; height: 18px; }
   .demo-banner { right: 72px; }
 }
+
+/* ================= v4: flatmate partners ================= */
+#seekerForm[data-partner="1"] .lf-field { display: none; }
+.partner-intro { background: #fdf2f8; color: #831843; border-radius: 10px; padding: 8px 10px; margin: 0 0 4px; line-height: 1.45; }
+.pop-kind.k-partner { color: #be185d; }
+.rent-cluster.c-seekers { background: rgba(51, 65, 85, .92); }
+.results .r-head { border: 0; padding: 10px 2px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: block; }
+.results .r-empty { border-style: dashed; color: var(--muted); font-size: 13px; line-height: 1.45; display: block; }
+.r-note { font-size: 12px; color: #92400e; }

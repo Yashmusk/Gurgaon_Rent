@@ -18,18 +18,19 @@
   const FURN_LABEL = { furnished: 'Furnished', semi: 'Semi-furnished', unfurnished: 'Unfurnished' };
   const BACKUP_LABEL = { full: 'Full power backup', partial: 'Partial backup', none: 'No power backup' };
   const LT_LABEL = { whole: 'Whole flat', room: 'Room in a flat', pg: 'PG bed' };
-  const LT_SHORT = { whole: 'Whole flats', room: 'Rooms', pg: 'PG beds' };
+  const LT_SHORT = { whole: 'Whole flats', room: 'Rooms', pg: 'PG beds', partner: '👥 Want a flatmate' };
   const SEEK_LABEL = { whole: 'a whole flat', room: 'a room in a shared flat', pg: 'a PG' };
   const WHEN_LABEL = { asap: 'Available now', next_month: 'From next month', flexible: 'Flexible dates' };
   const MOVE_LABEL = { asap: 'Moving right away', next_month: 'Moving next month', flexible: 'Flexible move-in' };
   const TYPE_COLOR = { society: '#2563eb', builder_floor: '#c2410c', independent: '#15803d', pg: '#9333ea' };
   const LT_COLOR = { whole: '#047857', room: '#0e7490', pg: '#7e22ce' };
   const SEEKER_COLOR = '#334155';
+  const PARTNER_COLOR = '#be185d';
 
   // ---------- State ----------
   const data = { rent: [], listing: [], seeker: [] };
   let mode = 'rents';
-  const filters = { listing_type: new Set(), bhk: new Set(), property_type: new Set(), furnishing: new Set(), open_to: new Set(), min: null, max: null };
+  const filters = { listing_type: new Set(), bhk: new Set(), property_type: new Set(), furnishing: new Set(), open_to: new Set(), partner: new Set(), min: null, max: null };
   let placingKind = null;
   let draftLatLng = null;
   let draftMarker = null;
@@ -150,7 +151,9 @@
       html = `<span class="rent-pin pin-listing${mine}" style="--c:${LT_COLOR[p.listing_type]}">🏠 ${short(p.rent)} · ${what}</span>`;
     } else {
       const what = p.looking_for === 'whole' ? (p.bhk == null ? 'flat' : BHK_SHORT[bhkKey(p.bhk)]) : p.looking_for === 'room' ? 'room' : 'PG';
-      html = `<span class="rent-pin pin-seeker${mine}" style="--c:${SEEKER_COLOR}">🔍 ${what} ≤${short(p.budget)}</span>`;
+      html = p.wants_partner
+        ? `<span class="rent-pin pin-seeker pin-partner${mine}" style="--c:${PARTNER_COLOR}">👥 flatmate ≤${short(p.budget)}</span>`
+        : `<span class="rent-pin pin-seeker${mine}" style="--c:${SEEKER_COLOR}">🔍 ${what} ≤${short(p.budget)}</span>`;
     }
     // Community flag: "1 report" / "2 reports" badge above the pin (3 hides it).
     if (p.reports > 0) html = html.replace(/<\/span>$/, `<b class="flag-badge">${p.reports} report${p.reports > 1 ? 's' : ''}</b></span>`);
@@ -244,6 +247,7 @@
   }
 
   function seekerPopup(p) {
+    if (p.wants_partner) return partnerPopup(p);
     const lf = p.looking_for;
     const tags = [
       MOVE_LABEL[p.move_in],
@@ -267,6 +271,29 @@
       ${flagNote(p)}
       ${mine ? `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="matches" data-kind="seeker" data-id="${esc(p.id)}">See matching flats</button></div>`
              : `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="contact" data-kind="seeker" data-id="${esc(p.id)}">I have a place — contact</button></div>`}
+      ${footer('seeker', p, mine, `Posted ${monthYear(p.created_at)}${mine ? ` · ${daysLeft(p.expires_at)} days left` : ''}`)}`;
+  }
+
+  function partnerPopup(p) {
+    const tags = [
+      MOVE_LABEL[p.move_in],
+      p.gender === 'male' ? 'Man' : p.gender === 'female' ? 'Woman' : p.gender === 'other' ? 'Other' : null,
+      p.food === 'veg' ? 'Vegetarian' : p.food === 'nonveg' ? 'Eats non-veg' : null,
+      p.smoker === false ? 'Non-smoker' : p.smoker === true ? 'Smoker' : null,
+      p.needs_parking ? 'Needs parking' : null,
+      metroTag(p),
+    ];
+    const size = p.bhk == null ? '' : `for a ${BHK_LABEL[bhkKey(p.bhk)]}${bhkKey(p.bhk) >= 4 ? '+' : ''}`;
+    const mine = Store.isMine('seeker', p.id);
+    return `
+      <div class="pop-kind k-partner">👥 Wants a flatmate to rent together</div>
+      <div class="pop-rent">up to ${inr(p.budget)} <small>/ month (their share)</small></div>
+      <div class="pop-meta">${size ? esc(size) + ' · ' : ''}around this spot (~${MATCH_KM} km)</div>
+      ${tagList(tags)}
+      ${p.about ? `<div class="pop-note">${esc(p.about)}</div>` : ''}
+      ${flagNote(p)}
+      ${mine ? `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="matches" data-kind="seeker" data-id="${esc(p.id)}">Find flatmates & places</button></div>`
+             : `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="contact" data-kind="seeker" data-id="${esc(p.id)}">Team up — contact</button></div>`}
       ${footer('seeker', p, mine, `Posted ${monthYear(p.created_at)}${mine ? ` · ${daysLeft(p.expires_at)} days left` : ''}`)}`;
   }
 
@@ -348,6 +375,7 @@
       if (f.max != null && p.rent > f.max) return false;
       return true;
     }
+    if (f.partner.size && !p.wants_partner) return false;
     if (f.listing_type.size && !f.listing_type.has(p.looking_for)) return false;
     if (f.bhk.size && p.bhk != null && !f.bhk.has(String(bhkKey(p.bhk)))) return false;
     if (f.min != null && p.budget < f.min) return false;
@@ -412,9 +440,9 @@
       return;
     }
     const groups = {};
-    inView.forEach((p) => (groups[p[typeKey]] ||= []).push(p[priceKey]));
+    inView.forEach((p) => (groups[mode === 'seekers' && p.wants_partner ? 'partner' : p[typeKey]] ||= []).push(p[priceKey]));
     body.innerHTML = table(['', mode === 'listings' ? 'Median rent' : 'Median budget', 'Posts'],
-      ['whole', 'room', 'pg'].filter((t) => groups[t]).map((t) => [esc(LT_SHORT[t]), `<strong>${inr(median(groups[t]))}</strong>`, groups[t].length]));
+      ['whole', 'room', 'pg', 'partner'].filter((t) => groups[t]).map((t) => [esc(LT_SHORT[t]), `<strong>${inr(median(groups[t]))}</strong>`, groups[t].length]));
   }
   function table(head, rows) {
     return `<table><thead><tr>${head.map((h, i) => `<th${i ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${
@@ -427,7 +455,7 @@
       ? Object.entries({ society: 'Society', builder_floor: 'Builder floor', independent: 'House', pg: 'PG' }).map(([k, v]) => [TYPE_COLOR[k], v])
       : mode === 'listings'
         ? Object.entries({ whole: 'Whole flat', room: 'Room', pg: 'PG bed' }).map(([k, v]) => [LT_COLOR[k], v])
-        : [[SEEKER_COLOR, 'Someone looking (their budget)']];
+        : [[SEEKER_COLOR, 'Looking for a place'], [PARTNER_COLOR, 'Wants a flatmate to rent with']];
     $('legend').innerHTML = items.map(([c, v]) => `<span><i class="dot" style="background:${c}"></i>${esc(v)}</span>`).join('') +
       '<span><b class="flag-badge static">1 report</b>flagged by others</span>';
   }
@@ -448,7 +476,7 @@
       return !el.dataset.modes || el.dataset.modes.split(' ').includes(mode);
     };
     let n = 0;
-    for (const k of ['listing_type', 'bhk', 'property_type', 'furnishing', 'open_to']) if (visible(k)) n += filters[k].size;
+    for (const k of ['listing_type', 'bhk', 'property_type', 'furnishing', 'open_to', 'partner']) if (visible(k)) n += filters[k].size;
     n += (filters.min != null) + (filters.max != null);
     $('filterCount').hidden = n === 0;
     $('filterCount').textContent = n;
@@ -488,7 +516,7 @@
   $('fMin').addEventListener('input', (e) => { filters.min = numOrNull(e.target.value); render(); });
   $('fMax').addEventListener('input', (e) => { filters.max = numOrNull(e.target.value); render(); });
   $('clearFilters').addEventListener('click', () => {
-    for (const k of ['listing_type', 'bhk', 'property_type', 'furnishing', 'open_to']) filters[k].clear();
+    for (const k of ['listing_type', 'bhk', 'property_type', 'furnishing', 'open_to', 'partner']) filters[k].clear();
     filters.min = filters.max = null;
     $('fMin').value = $('fMax').value = '';
     document.querySelectorAll('[data-filter] button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
@@ -568,6 +596,7 @@
   });
 
   function matchesCond(form, cond) {
+    if (cond.includes(';')) return cond.split(';').some((c) => matchesCond(form, c));
     const [key, vs] = cond.split('=');
     return vs.split(',').includes(String(vals[form.id][key]));
   }
@@ -616,7 +645,7 @@
   function formError(form, msg) { const e = $(form).querySelector('.form-error'); e.textContent = msg; e.hidden = !msg; }
 
   // ---------- Placing a new post ----------
-  const PLACE_TEXT = { rent: 'Tap the map where you live', listing: 'Tap the map where your place is', seeker: 'Tap the map where you want to live' };
+  const PLACE_TEXT = { rent: 'Tap the map where you live', listing: 'Tap the map where your place is', seeker: 'Tap the map where you want to live', partner: 'Tap the area where you want to live' };
   function startPlacing(kind) {
     placingKind = kind;
     document.body.classList.add('placing');
@@ -644,12 +673,14 @@
   map.on('click', (e) => {
     if (!placingKind) return;
     if (!BOUNDS.contains(e.latlng)) { toast('That spot is outside Gurgaon — this map only covers Gurugram for now.'); return; }
-    const kind = placingKind;
+    const isPartner = placingKind === 'partner';
+    const kind = isPartner ? 'seeker' : placingKind;
     stopPlacing();
     draftLatLng = e.latlng;
     draftMarker = L.marker(e.latlng, { icon: L.divIcon({ className: 'rent-icon', html: '<div class="new-pin-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(map);
     const [modal, form] = FORM_FOR[kind];
     resetForm($(form));
+    if (kind === 'seeker') setPartnerMode(isPartner);
     open(modal);
   });
 
@@ -751,6 +782,23 @@
   });
 
   // ---------- Seeker ----------
+  function setPartnerMode(on) {
+    const form = $('seekerForm');
+    form.dataset.partner = on ? '1' : '';
+    form.querySelector('.partner-intro').hidden = !on;
+    $('seekerTitle').textContent = on ? 'Find a flatmate to rent with' : 'What are you looking for?';
+    form.querySelector('button[type="submit"]').textContent = on ? 'Find flatmates' : 'Find matches';
+    $('seekerWho').textContent = on ? 'People nearby who also want a flatmate can contact you.' : 'Owners with a matching place can contact you.';
+    $('sBudget').placeholder = on ? 'e.g. 15000' : 'e.g. 30000';
+    if (on) {
+      vals.seekerForm.looking_for = 'room';
+      vals.seekerForm.wants_partner = 'true';
+      form.querySelector('[data-input="looking_for"] [data-v="room"]').setAttribute('aria-pressed', 'true');
+      form.querySelector('[data-input="wants_partner"] [data-v="true"]').setAttribute('aria-pressed', 'true');
+    }
+    applyConditions(form);
+  }
+
   function updateBudgetHint() {
     const hint = $('budgetHint');
     hint.textContent = '';
@@ -768,7 +816,9 @@
     const name = $('sName').value.trim();
     const phone = normPhone($('sPhone').value);
     const problems = [];
+    const wantsPartner = (lf === 'room' || lf === 'pg') && pick(F, 'wants_partner') === 'true';
     if (!lf) problems.push('what you are looking for');
+    if (wantsPartner && !pick(F, 'gender')) problems.push('your gender (to match you with a suitable flatmate)');
     if (!budget || budget < 1000 || budget > 1000000) problems.push('a budget between ₹1,000 and ₹10,00,000');
     if (!pick(F, 'move_in')) problems.push('when you want to move');
     if (name.length < 2) problems.push('your name');
@@ -782,7 +832,9 @@
       lat: draftLatLng.lat, lng: draftLatLng.lng,
       looking_for: lf, budget, move_in: pick(F, 'move_in'),
       contact_name: name, contact_phone: phone,
-      bhk: lf === 'whole' && bhk != null && bhk !== '' ? +bhk : null,
+      bhk: (lf === 'whole' || wantsPartner) && bhk != null && bhk !== '' ? +bhk : null,
+      // only sent when true, so posting still works before 003_flatmate_partners.sql is run
+      ...(wantsPartner ? { wants_partner: true } : {}),
       tenant_type: lf === 'whole' ? (pick(F, 'tenant_type') || null) : null,
       gender: roomish ? (pick(F, 'gender') || null) : null,
       food: roomish ? (pick(F, 'food') || null) : null,
@@ -836,6 +888,10 @@
       const size = p.listing_type === 'pg' ? 'PG bed' : p.listing_type === 'room' ? `Room in ${BHK_LABEL[bhkKey(p.bhk)]}` : `${BHK_LABEL[bhkKey(p.bhk)]} ${p.property_type === 'builder_floor' ? 'builder floor' : p.property_type === 'independent' ? 'house' : 'flat'}`;
       return { title: `${inr(p.rent)} · ${size}`, sub: [p.society, FURN_LABEL[p.furnishing], WHEN_LABEL[p.available_from]].filter(Boolean).join(' · ') };
     }
+    if (kind === 'seeker' && p.wants_partner) {
+      const size = p.bhk == null ? '' : ` for a ${BHK_LABEL[bhkKey(p.bhk)]}`;
+      return { title: `👥 Wants a flatmate${size} · share up to ${inr(p.budget)}`, sub: [MOVE_LABEL[p.move_in], p.gender === 'female' ? 'Woman' : p.gender === 'male' ? 'Man' : null, p.food === 'veg' ? 'Vegetarian' : p.food === 'nonveg' ? 'Eats non-veg' : null, p.smoker === true ? 'Smoker' : p.smoker === false ? 'Non-smoker' : null].filter(Boolean).join(' · ') };
+    }
     if (kind === 'seeker') {
       const size = p.looking_for === 'whole' ? (p.bhk == null ? 'flat (any size)' : `${BHK_LABEL[bhkKey(p.bhk)]}${bhkKey(p.bhk) >= 4 ? '+' : ''} flat`) : p.looking_for === 'room' ? 'room' : 'PG';
       return { title: `Wants a ${size} · up to ${inr(p.budget)}`, sub: [MOVE_LABEL[p.move_in], p.tenant_type === 'family' ? 'Family' : p.tenant_type === 'bachelors' ? 'Bachelor(s)' : null, p.gender === 'female' ? 'Woman' : p.gender === 'male' ? 'Man' : null].filter(Boolean).join(' · ') };
@@ -843,12 +899,12 @@
     return { title: `${inr(p.rent)} · ${BHK_LABEL[bhkKey(p.bhk)]}`, sub: [p.society, TYPE_LABEL[p.property_type]].filter(Boolean).join(' · ') };
   }
 
-  function resultItem(kind, p, from, { extraBtns = '', label = '', note = '' } = {}) {
+  function resultItem(kind, p, from, { extraBtns = '', label = '', note = '', warn = '' } = {}) {
     const s = summary(kind, p);
     const info = from ? `${fmtKm(km(from, p))} away` : note;
     const contact = !Store.isMine(kind, p.id) && kind !== 'rent'
       ? `<button type="button" class="btn btn-primary small" data-ract="contact" data-kind="${kind}" data-id="${esc(p.id)}">Contact</button>` : '';
-    return `<li><div class="r-main">${label ? `<span class="r-label">${esc(label)}</span>` : ''}<strong>${esc(s.title)}</strong><span class="muted small">${esc(s.sub)}</span>${info ? `<span class="dist">${esc(info)}</span>` : ''}</div>
+    return `<li><div class="r-main">${label ? `<span class="r-label">${esc(label)}</span>` : ''}<strong>${esc(s.title)}</strong><span class="muted small">${esc(s.sub)}</span>${info ? `<span class="dist">${esc(info)}</span>` : ''}${warn ? `<span class="r-note">${esc(warn)}</span>` : ''}</div>
       <div class="r-btns"><button type="button" class="btn btn-ghost small" data-ract="view" data-kind="${kind}" data-id="${esc(p.id)}">Map</button>${contact}${extraBtns}</div></li>`;
   }
 
@@ -865,8 +921,62 @@
     onAction(b.dataset.ract, b.dataset.kind, b.dataset.id);
   });
 
+  // ---------- Flatmate partners: two seekers who want to rent a place together ----------
+  // Hard rules: both want a partner, within 3 km, same gender (when both said),
+  // budgets within 1.6x of each other. Food/smoking/size differences are shown, not hidden.
+  function partnerFit(a, b) {
+    if (!b.wants_partner || a.id === b.id || km(a, b) > MATCH_KM) return null;
+    if (a.gender && b.gender && a.gender !== b.gender) return null;
+    if (Math.max(a.budget, b.budget) / Math.min(a.budget, b.budget) > 1.6) return null;
+    const notes = [];
+    if (a.food && b.food && a.food !== b.food) notes.push(b.food === 'veg' ? 'they are vegetarian' : 'they eat non-veg');
+    if (a.smoker != null && b.smoker != null && a.smoker !== b.smoker) notes.push(b.smoker ? 'they smoke' : "they don't smoke");
+    if (a.bhk != null && b.bhk != null && bhkKey(a.bhk) !== bhkKey(b.bhk)) notes.push(`they want a ${BHK_LABEL[bhkKey(b.bhk)]}`);
+    return { notes };
+  }
+
+  function showPartnerMatches(item, justPosted = false) {
+    const people = data.seeker
+      .map((s) => ({ s, fit: partnerFit(item, s) }))
+      .filter((x) => x.fit)
+      .sort((x, y) => x.fit.notes.length - y.fit.notes.length || km(item, x.s) - km(item, y.s));
+
+    // Places to rent together: whole flats of the wanted size (2-3 BHK if unsure) that
+    // fit everyone's combined share; plus rooms/PG beds within this person's own share.
+    const sizes = item.bhk != null ? [bhkKey(item.bhk)] : [2, 3];
+    const together = data.listing.filter((l) => l.listing_type === 'whole' && sizes.includes(bhkKey(l.bhk)) && km(item, l) <= MATCH_KM &&
+      l.rent <= item.budget * Math.max(2, bhkKey(l.bhk)) * 1.1 && l.tenant_pref !== 'family')
+      .sort((a, b) => km(item, a) - km(item, b));
+    const solo = data.listing.filter((l) => (l.listing_type === 'room' || l.listing_type === 'pg') && km(item, l) <= MATCH_KM && l.rent <= item.budget * 1.1 &&
+      !((l.gender_pref === 'male' || l.gender_pref === 'female') && item.gender && item.gender !== l.gender_pref))
+      .sort((a, b) => km(item, a) - km(item, b));
+
+    // What a shared flat would cost here, from real rent reports.
+    const size = sizes[0];
+    const comps = nearbyRents(item, size);
+    const costNote = comps.length >= 3
+      ? ` A ${BHK_LABEL[size]} nearby goes for a median of ${inr(median(comps))} — about ${inr(median(comps) / Math.max(2, size))} each if you split it ${Math.max(2, size)} ways.` : '';
+
+    const head = (t) => `<li class="r-head">${esc(t)}</li>`;
+    let html = head(people.length ? `People to team up with (${people.length})` : 'People to team up with');
+    html += people.length
+      ? people.map(({ s, fit }) => resultItem('seeker', s, item, { warn: fit.notes.length ? `Note: ${fit.notes.join(', ')}` : '' })).join('')
+      : `<li class="r-empty">Nobody nearby yet. Your pin stays up for 30 days — anyone who wants a flatmate around here will see you and can contact you.</li>`;
+    if (together.length) html += head(`Flats you could rent together (${together.length})`) + together.map((l) => resultItem('listing', l, item)).join('');
+    if (solo.length) html += head(`Rooms & PGs within your share (${solo.length})`) + solo.map((l) => resultItem('listing', l, item)).join('');
+
+    showResults(
+      people.length ? `${people.length} possible flatmate${people.length > 1 ? 's' : ''}` : 'No flatmates nearby yet',
+      `${justPosted ? '<strong>Posted!</strong> ' : ''}Tap <em>Contact</em> to swap numbers, meet up, then hunt for a place together.${esc(costNote)}`,
+      html,
+      justPosted ? '<button type="button" class="btn btn-wa" data-act-share-site>Invite friends looking too</button>' : '');
+    const s = $('resultsActions').querySelector('[data-act-share-site]');
+    if (s) s.addEventListener('click', () => shareText('Looking for a flatmate in Gurgaon? Find people with the same area & budget, no brokers:', siteUrl()));
+  }
+
   function showMatchesFor(kind, item, justPosted = false) {
     if (!item) return;
+    if (kind === 'seeker' && item.wants_partner) return showPartnerMatches(item, justPosted);
     const targetKind = kind === 'seeker' ? 'listing' : 'seeker';
     const found = data[targetKind]
       .filter((x) => (kind === 'seeker' ? isMatch(x, item) : isMatch(item, x)))
@@ -915,7 +1025,8 @@
   function openContact(kind, id) {
     contactTarget = { kind, id };
     const cached = readJSON('gr_revealed', {})[`${kind}:${id}`];
-    $('contactTitle').textContent = kind === 'listing' ? 'Contact the owner' : 'Contact this person';
+    const target = data[kind].find((x) => x.id === id);
+    $('contactTitle').textContent = kind === 'listing' ? 'Contact the owner' : target && target.wants_partner ? 'Team up with this person' : 'Contact this person';
     const form = $('contactForm');
     form.querySelector('.form-error').hidden = true;
     const m = me();
@@ -934,6 +1045,8 @@
     if (kind === 'listing' && item) {
       const s = summary('listing', item);
       msg = `Hi ${c.name}, I saw your ${s.title.split(' · ')[1]} for ${inr(item.rent)}/month on Gurgaon Rent. Is it still available?`;
+    } else if (item && item.wants_partner) {
+      msg = `Hi ${c.name}, I saw on Gurgaon Rent that you're looking for a flatmate around here — I'm looking too. Want to team up and find a place together?`;
     } else {
       msg = `Hi ${c.name}, I saw on Gurgaon Rent that you're looking for a place. I may have one that suits you.`;
     }
@@ -1056,7 +1169,7 @@
     { title: 'Welcome to Gurgaon Rent 👋', text: 'Real rents from real tenants, flats straight from owners, and people looking for a place — no brokers, no login, free. Here is a 5-step tour; you can exit any time.' },
     { target: '.modes', title: 'Three maps in one', text: '<strong>Rents paid</strong> shows what tenants actually pay. <strong>To-let</strong> has flats, rooms and PGs listed by owners. <strong>Looking</strong> shows people searching — owners can contact them.' },
     { target: '#searchForm', title: 'Find your area', text: 'Search any sector, society or locality. The card on the map shows the median rent for whatever is on screen — zoom into your sector to see its numbers.' },
-    { target: '#addBtn', title: 'Add yours in 20 seconds', text: 'Share the rent you pay (anonymous), list your flat, room or PG for free, or post what you\'re looking for. You\'ll see matches right away.' },
+    { target: '#addBtn', title: 'Add yours in 20 seconds', text: 'Share the rent you pay (anonymous), list your flat, room or PG for free, post what you\'re looking for, or find a flatmate to rent with. You\'ll see matches right away.' },
     { target: '.tools', title: 'Handy tools', text: 'Turn on <strong>metro lines</strong>, <strong>satellite view</strong>, or jump to <strong>your location</strong>. Tap any pin for details, call or WhatsApp owners, and report anything fake — a red "1 report" badge warns others.' },
   ];
   let tourStep = -1;
