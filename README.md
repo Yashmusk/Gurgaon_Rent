@@ -38,6 +38,7 @@ The map has three tabs:
 - **Metro** — Yellow Line (Gurgaon section) and Rapid Metro with all stations, from OpenStreetMap ([`js/metro.js`](js/metro.js)). Rent and listing popups show the nearest station within 2 km (e.g. "🚇 200 m to IFFCO Chowk").
 - **Satellite** — Esri World Imagery (free, no key, attribution shown).
 - **Me** — jumps to your location (browser permission; nothing is stored).
+- **☕ Buy me a coffee** — UPI tip box: your UPI ID with Copy, a *Pay with UPI app* button (opens GPay/PhonePe/Paytm on phones), a QR code for laptops (generated in the browser), and optional ₹50/₹100/₹250 amounts. Set `UPI_ID` in [`js/config.js`](js/config.js); leave it empty to hide the button.
 - **Report flags** — pins with reports carry a red **1 report / 2 reports** badge and a warning in the popup; 3 reports hide the post.
 
 ### Rent reports

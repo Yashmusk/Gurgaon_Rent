@@ -1237,6 +1237,51 @@
   }, true);
   window.addEventListener('resize', placeTour);
 
+  // ---------- Buy me a coffee (UPI) ----------
+  const CFG = window.GR_CONFIG || {};
+  // UPI IDs look like name@bank; anything else is ignored so the link can't be malformed.
+  if (CFG.UPI_ID && /^[\w.\-]+@[\w.\-]+$/.test(CFG.UPI_ID)) {
+    $('coffeeBtn').hidden = false;
+    $('aboutCoffee').hidden = false;
+    $('upiId').textContent = CFG.UPI_ID;
+    let amount = '';
+    // keep the "@" in pa= unescaped — some UPI apps don't decode %40
+    const upiLink = () => `upi://pay?pa=${CFG.UPI_ID}&pn=${encodeURIComponent(CFG.UPI_NAME || 'Gurgaon Rent')}&cu=INR` +
+      (amount ? `&am=${amount}` : '') + `&tn=${encodeURIComponent('Coffee for Gurgaon Rent')}`;
+    const refresh = () => {
+      $('upiPay').href = upiLink();
+      $('upiPay').textContent = amount ? `Pay ₹${amount} with UPI app` : 'Pay with UPI app';
+      const box = $('coffeeQr');
+      if (window.qrcode) { // QR generated in the browser — nothing is sent anywhere
+        const qr = window.qrcode(0, 'M'); qr.addData(upiLink()); qr.make();
+        box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      } else box.innerHTML = '';
+      box.hidden = !window.qrcode;
+    };
+    const openCoffee = () => {
+      document.querySelectorAll('.modal').forEach((m) => { if (!m.hidden && m.id !== 'coffeeModal') close(m.id); });
+      refresh(); open('coffeeModal');
+    };
+    $('coffeeBtn').addEventListener('click', openCoffee);
+    $('aboutCoffee').addEventListener('click', openCoffee);
+    const amts = $('coffeeAmounts');
+    amts.querySelector('[data-v=""]').setAttribute('aria-pressed', 'true');
+    amts.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      amts.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      amount = b.dataset.v; refresh();
+    });
+    $('upiCopy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(CFG.UPI_ID); }
+      catch { const r = document.createRange(); r.selectNodeContents($('upiId')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); }
+      $('upiCopy').textContent = 'Copied ✓';
+      setTimeout(() => ($('upiCopy').textContent = 'Copy'), 2000);
+    });
+    // On phones the UPI app button is the main way; on laptops the QR is.
+    if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) $('coffeeHint').textContent = 'Scan the QR with any UPI app on your phone — GPay, PhonePe, Paytm or BHIM. Or copy the UPI ID.';
+    else $('coffeeHint').textContent = 'Opens GPay, PhonePe, Paytm or BHIM. Or copy the UPI ID and pay from any app.';
+  }
+
   // ---------- About ----------
   $('aboutBtn').addEventListener('click', () => open('aboutModal'));
   $('aboutTour').addEventListener('click', () => startTour());

@@ -26,8 +26,35 @@
     <button class="btn btn-ghost" id="filterBtn" type="button" aria-expanded="false" aria-controls="filterPanel">
       Filters <span id="filterCount" class="badge" hidden></span>
     </button>
+    <button class="btn btn-ghost coffee-btn" id="coffeeBtn" type="button" hidden aria-label="Buy me a coffee">☕<span class="coffee-label"> Buy me a coffee</span></button>
     <button class="btn btn-ghost icon-only" id="aboutBtn" type="button" aria-label="About and privacy">?</button>
   </header>
+
+  <!-- Buy me a coffee (UPI) -->
+  <div class="modal" id="coffeeModal" hidden role="dialog" aria-modal="true" aria-labelledby="coffeeTitle">
+    <div class="sheet coffee-sheet">
+      <div class="panel-head">
+        <h2 id="coffeeTitle">☕ Buy me a coffee</h2>
+        <button class="close" type="button" data-close="coffeeModal" aria-label="Close">×</button>
+      </div>
+      <p class="small">Gurgaon Rent is free, with no ads and no broker money. Maps, the database and hosting run out of one pocket — if it helped you, a small UPI tip keeps it going. Even ₹50 helps 💛</p>
+      <div class="chips coffee-amounts" id="coffeeAmounts">
+        <button type="button" data-v="">Any amount</button><button type="button" data-v="50">₹50</button><button type="button" data-v="100">₹100</button><button type="button" data-v="250">₹250</button>
+      </div>
+      <div class="coffee-body">
+        <div class="coffee-qr" id="coffeeQr" aria-label="UPI QR code"></div>
+        <div class="coffee-side">
+          <span class="label">UPI ID</span>
+          <div class="upi-row">
+            <code id="upiId"></code>
+            <button class="btn btn-ghost small" type="button" id="upiCopy">Copy</button>
+          </div>
+          <a class="btn btn-primary wide" id="upiPay" href="#">Pay with UPI app</a>
+          <p class="small muted" id="coffeeHint">On a laptop? Scan the QR with any UPI app — GPay, PhonePe, Paytm or BHIM.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <nav class="modes" role="tablist" aria-label="What to show on the map">
     <button type="button" role="tab" data-mode="rents" aria-selected="true">Rents paid</button>
@@ -550,6 +577,7 @@
       </ul>
       <p class="muted small">Open source · free forever · map data © OpenStreetMap contributors.</p>
       <div class="panel-actions">
+        <button class="btn btn-ghost" type="button" id="aboutCoffee" hidden>☕ Buy me a coffee</button>
         <button class="btn btn-ghost" type="button" id="aboutTour">Take the tour</button>
         <button class="btn btn-primary" type="button" data-close="aboutModal">Explore the map</button>
       </div>
@@ -561,6 +589,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" crossorigin="" defer></script>
   <script src="js/config.js"></script>
   <script src="js/places.js"></script>
   <script src="js/metro.js"></script>
