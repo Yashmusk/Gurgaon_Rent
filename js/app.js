@@ -119,7 +119,7 @@
   // Standard OpenStreetMap tiles: free, no API key. Fine for a small community site
   // (https://operations.osmfoundation.org/policies/tiles/). If traffic grows a lot,
   // switch to MapTiler's free tier or self-hosted tiles.
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
@@ -152,11 +152,23 @@
       const what = p.looking_for === 'whole' ? (p.bhk == null ? 'flat' : BHK_SHORT[bhkKey(p.bhk)]) : p.looking_for === 'room' ? 'room' : 'PG';
       html = `<span class="rent-pin pin-seeker${mine}" style="--c:${SEEKER_COLOR}">🔍 ${what} ≤${short(p.budget)}</span>`;
     }
+    // Community flag: "1 report" / "2 reports" badge above the pin (3 hides it).
+    if (p.reports > 0) html = html.replace(/<\/span>$/, `<b class="flag-badge">${p.reports} report${p.reports > 1 ? 's' : ''}</b></span>`);
     return L.divIcon({ className: 'rent-icon', html, iconSize: [0, 0] });
   }
 
   // ---------- Popups ----------
   function tagList(tags) { return `<div class="pop-tags">${tags.filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`; }
+  function flagNote(p) {
+    if (!(p.reports > 0)) return '';
+    return `<div class="pop-flag">⚑ Flagged by ${p.reports} ${p.reports > 1 ? 'people' : 'person'} as possibly fake or wrong — be careful.</div>`;
+  }
+  const STATIONS = (window.GR_METRO && window.GR_METRO.stations) || [];
+  function metroTag(p) {
+    let best = null, bd = Infinity;
+    for (const s of STATIONS) { const d = km(p, s); if (d < bd) { bd = d; best = s; } }
+    return best && bd <= 2 ? `🚇 ${fmtKm(bd)} to ${best.name}` : null;
+  }
 
   function rentPopup(p) {
     const tags = [
@@ -166,6 +178,7 @@
       p.power_backup ? BACKUP_LABEL[p.power_backup] : null,
       p.parking != null ? (p.parking === 0 ? 'No parking' : `${p.parking >= 4 ? '4+' : p.parking} car parking`) : null,
       p.tenant_type === 'family' ? 'Family' : p.tenant_type === 'bachelor' ? 'Bachelors' : null,
+      metroTag(p),
     ];
     const comps = nearbyRents(p, p.bhk, p.id);
     let compare = '';
@@ -184,6 +197,7 @@
       ${p.note ? `<div class="pop-note">“${esc(p.note)}”</div>` : ''}
       ${compare}
       ${p.is_outlier ? '<div class="pop-warn">Unusual rent for the area — not counted in averages.</div>' : ''}
+      ${flagNote(p)}
       ${footer('rent', p, mine, `Reported ${monthYear(p.created_at)}`)}`;
   }
 
@@ -203,6 +217,7 @@
       p.parking != null ? (p.parking === 0 ? 'No parking' : `${p.parking >= 4 ? '4+' : p.parking} car parking`) : null,
       p.power_backup ? BACKUP_LABEL[p.power_backup] : null,
       p.maintenance_included === true ? 'Maintenance incl.' : p.maintenance_included === false ? 'Maintenance extra' : null,
+      metroTag(p),
     ];
     let compare = '';
     if (lt === 'whole') {
@@ -223,6 +238,7 @@
       ${tagList(tags)}
       ${p.description ? `<div class="pop-note">${esc(p.description)}</div>` : ''}
       ${compare}
+      ${flagNote(p)}
       ${mine ? '' : `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="contact" data-kind="listing" data-id="${esc(p.id)}">Contact owner</button><button type="button" class="btn btn-ghost small" data-act="share" data-kind="listing" data-id="${esc(p.id)}">Share</button></div>`}
       ${footer('listing', p, mine, `Posted ${monthYear(p.created_at)}${mine ? ` · ${daysLeft(p.expires_at)} days left` : ''}`)}`;
   }
@@ -248,6 +264,7 @@
       <div class="pop-meta">within ~${MATCH_KM} km of this spot</div>
       ${tagList(tags)}
       ${p.about ? `<div class="pop-note">${esc(p.about)}</div>` : ''}
+      ${flagNote(p)}
       ${mine ? `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="matches" data-kind="seeker" data-id="${esc(p.id)}">See matching flats</button></div>`
              : `<div class="pop-cta"><button type="button" class="btn btn-primary small" data-act="contact" data-kind="seeker" data-id="${esc(p.id)}">I have a place — contact</button></div>`}
       ${footer('seeker', p, mine, `Posted ${monthYear(p.created_at)}${mine ? ` · ${daysLeft(p.expires_at)} days left` : ''}`)}`;
@@ -291,7 +308,10 @@
         map.closePopup(); $('resultsModal').hidden || showMyPosts(); render(); toast('Congratulations! Marked as rented.');
       } else if (act === 'report') {
         await Store.report(kind, id);
-        map.closePopup(); toast('Thanks — reported. 3 reports hide a post.');
+        if (item) item.reports = (item.reports || 0) + 1;
+        if (item && item.reports >= 3) data[kind] = data[kind].filter((p) => p.id !== id);
+        map.closePopup(); render();
+        toast(item && item.reports >= 3 ? 'Thanks — reported. That was the 3rd report, so it is now hidden.' : 'Thanks — reported. 3 reports hide a post.');
       } else if (act === 'view') {
         $('resultsModal').hidden = true;
         focusItem(kind, id);
@@ -343,7 +363,7 @@
     const markers = data[kind].filter((p) => passes(kind, p)).map((p) => {
       const m = L.marker([p.lat, p.lng], { icon: pinIcon(kind, p) });
       // keep popups clear of the top bar / mode tabs and the bottom buttons
-      m.bindPopup(() => POPUP[kind](p), { maxWidth: 310, minWidth: 240, autoPanPaddingTopLeft: L.point(12, 130), autoPanPaddingBottomRight: L.point(12, 90) });
+      m.bindPopup(() => POPUP[kind](p), { maxWidth: 310, minWidth: 240, autoPanPaddingTopLeft: L.point(12, 150), autoPanPaddingBottomRight: L.point(12, 90) });
       markerById.set(p.id, m);
       return m;
     });
@@ -408,7 +428,8 @@
       : mode === 'listings'
         ? Object.entries({ whole: 'Whole flat', room: 'Room', pg: 'PG bed' }).map(([k, v]) => [LT_COLOR[k], v])
         : [[SEEKER_COLOR, 'Someone looking (their budget)']];
-    $('legend').innerHTML = items.map(([c, v]) => `<span><i class="dot" style="background:${c}"></i>${esc(v)}</span>`).join('');
+    $('legend').innerHTML = items.map(([c, v]) => `<span><i class="dot" style="background:${c}"></i>${esc(v)}</span>`).join('') +
+      '<span><b class="flag-badge static">1 report</b>flagged by others</span>';
   }
 
   if (window.matchMedia('(max-width: 720px)').matches) {
@@ -968,8 +989,144 @@
     setTimeout(() => cluster.zoomToShowLayer(m, () => m.openPopup()), 60);
   }
 
+  // ---------- Side tools: Metro, Satellite, Me, Help ----------
+  // Esri World Imagery: free satellite tiles, no key (attribution required).
+  const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
+  });
+  function setPressed(id, on) { $(id).setAttribute('aria-pressed', String(on)); }
+
+  $('toolSat').addEventListener('click', () => {
+    const on = !map.hasLayer(satLayer);
+    if (on) { map.removeLayer(streetLayer); satLayer.addTo(map).bringToBack(); }
+    else { map.removeLayer(satLayer); streetLayer.addTo(map).bringToBack(); }
+    document.body.classList.toggle('satellite', on);
+    setPressed('toolSat', on);
+  });
+
+  const metroLayer = L.layerGroup();
+  (function buildMetro() {
+    const M = window.GR_METRO;
+    if (!M) return;
+    for (const line of M.lines) {
+      for (const seg of line.segs) {
+        L.polyline(seg, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(metroLayer);
+        L.polyline(seg, { color: line.color, weight: 4, opacity: 0.95, interactive: false }).addTo(metroLayer);
+      }
+    }
+    const LINE_NAME = { yellow: 'Yellow Line (Delhi Metro)', rapid: 'Rapid Metro' };
+    const LINE_COLOR = { yellow: '#d4a106', rapid: '#0b7fab' };
+    for (const s of M.stations) {
+      L.circleMarker([s.lat, s.lng], { radius: 6, color: LINE_COLOR[s.line], weight: 3, fillColor: '#fff', fillOpacity: 1, bubblingMouseEvents: false })
+        .bindTooltip(`🚇 ${esc(s.name)}`, { direction: 'top', offset: [0, -6], className: 'station-tip' })
+        .bindPopup(`<div class="pop-kind">${esc(LINE_NAME[s.line])}</div><div class="pop-rent" style="font-size:16px">${esc(s.name)}</div>`)
+        .addTo(metroLayer);
+    }
+  })();
+  $('toolMetro').addEventListener('click', () => {
+    const on = !map.hasLayer(metroLayer);
+    if (on) { metroLayer.addTo(map); if (map.getZoom() < 13) map.flyTo([28.475, 77.09], 13, { duration: 0.6 }); }
+    else map.removeLayer(metroLayer);
+    setPressed('toolMetro', on);
+  });
+
+  let meMarker = null, meCircle = null;
+  $('toolMe').addEventListener('click', () => {
+    if (meMarker) { // toggle off
+      map.removeLayer(meMarker); map.removeLayer(meCircle); meMarker = meCircle = null;
+      setPressed('toolMe', false); return;
+    }
+    if (!navigator.geolocation) { toast("Your browser can't share location."); return; }
+    toast('Finding you…');
+    map.locate({ enableHighAccuracy: true, timeout: 12000 });
+  });
+  map.on('locationfound', (e) => {
+    meCircle = L.circle(e.latlng, { radius: Math.min(e.accuracy, 1000), color: '#2563eb', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
+    meMarker = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(map);
+    setPressed('toolMe', true);
+    if (BOUNDS.contains(e.latlng)) { map.flyTo(e.latlng, 16, { duration: 0.8 }); $('toast').hidden = true; }
+    else toast("You're outside Gurgaon — this map only covers Gurugram for now.");
+  });
+  map.on('locationerror', () => toast("Couldn't get your location — allow location access for this site and try again."));
+
+  $('toolHelp').addEventListener('click', () => startTour());
+
+  // ---------- How-to tour (first visit; exit any time) ----------
+  const TOUR = [
+    { title: 'Welcome to Gurgaon Rent 👋', text: 'Real rents from real tenants, flats straight from owners, and people looking for a place — no brokers, no login, free. Here is a 5-step tour; you can exit any time.' },
+    { target: '.modes', title: 'Three maps in one', text: '<strong>Rents paid</strong> shows what tenants actually pay. <strong>To-let</strong> has flats, rooms and PGs listed by owners. <strong>Looking</strong> shows people searching — owners can contact them.' },
+    { target: '#searchForm', title: 'Find your area', text: 'Search any sector, society or locality. The card on the map shows the median rent for whatever is on screen — zoom into your sector to see its numbers.' },
+    { target: '#addBtn', title: 'Add yours in 20 seconds', text: 'Share the rent you pay (anonymous), list your flat, room or PG for free, or post what you\'re looking for. You\'ll see matches right away.' },
+    { target: '.tools', title: 'Handy tools', text: 'Turn on <strong>metro lines</strong>, <strong>satellite view</strong>, or jump to <strong>your location</strong>. Tap any pin for details, call or WhatsApp owners, and report anything fake — a red "1 report" badge warns others.' },
+  ];
+  let tourStep = -1;
+  function startTour() {
+    map.closePopup();
+    document.querySelectorAll('.modal').forEach((m) => { if (!m.hidden) close(m.id); });
+    if (!$('filterPanel').hidden) close('filterPanel');
+    tourStep = 0;
+    $('tour').hidden = false;
+    $('tourDots').innerHTML = TOUR.map((_, i) => `<i data-i="${i}"></i>`).join('');
+    showTourStep();
+    $('tourNext').focus();
+  }
+  function endTour() {
+    if (tourStep < 0) return;
+    tourStep = -1;
+    $('tour').hidden = true;
+    localStorage.setItem('gr_seen_tour', '1');
+  }
+  function showTourStep() {
+    const s = TOUR[tourStep];
+    $('tourStepNum').textContent = `${tourStep + 1} of ${TOUR.length}`;
+    $('tourTitle').textContent = s.title;
+    $('tourText').innerHTML = s.text;
+    $('tourBack').hidden = tourStep === 0;
+    $('tourNext').textContent = tourStep === TOUR.length - 1 ? 'Start exploring' : 'Next';
+    $('tourDots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === tourStep));
+    placeTour();
+  }
+  function placeTour() {
+    if (tourStep < 0) return;
+    const s = TOUR[tourStep];
+    const spot = $('tourSpot'), card = $('tourCard');
+    const el = s.target && document.querySelector(s.target);
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    if (!el || el.hidden || !el.getClientRects().length) {
+      spot.hidden = true; $('tour').classList.add('dim');
+      card.style.left = `${(vw - cw) / 2}px`; card.style.top = `${Math.max(12, (vh - ch) / 2)}px`;
+      return;
+    }
+    $('tour').classList.remove('dim');
+    const r = el.getBoundingClientRect(), pad = 6;
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+    spot.hidden = false;
+    let top = r.bottom + 14;
+    if (top + ch > vh - 12) top = r.top - 14 - ch;           // no room below: go above
+    if (top < 12) top = Math.max(12, (vh - ch) / 2);            // no room either: centre
+    let left = r.left + r.width / 2 - cw / 2;
+    if (r.width < 120 && r.left > vw / 2 && vw > 720) left = r.left - cw - 16; // narrow right-side target: sit beside it
+    if (r.width < 120 && r.left > vw / 2 && vw > 720) top = Math.min(Math.max(12, r.top + r.height / 2 - ch / 2), vh - ch - 12);
+    card.style.left = `${Math.min(Math.max(12, left), vw - cw - 12)}px`;
+    card.style.top = `${top}px`;
+  }
+  $('tourNext').addEventListener('click', () => { if (tourStep >= TOUR.length - 1) endTour(); else { tourStep++; showTourStep(); } });
+  $('tourBack').addEventListener('click', () => { if (tourStep > 0) { tourStep--; showTourStep(); } });
+  $('tourSkip').addEventListener('click', endTour);
+  $('tourClose').addEventListener('click', endTour);
+  $('tour').addEventListener('mousedown', (e) => { if (e.target === $('tour')) endTour(); }); // click outside the card = exit
+  document.addEventListener('keydown', (e) => {
+    if (tourStep < 0) return;
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); endTour(); }
+    else if (e.key === 'ArrowRight') $('tourNext').click();
+    else if (e.key === 'ArrowLeft') $('tourBack').click();
+  }, true);
+  window.addEventListener('resize', placeTour);
+
   // ---------- About ----------
   $('aboutBtn').addEventListener('click', () => open('aboutModal'));
+  $('aboutTour').addEventListener('click', () => startTour());
 
   // ---------- Boot ----------
   $('demoBanner').hidden = Store.live;
@@ -988,8 +1145,8 @@
       focusItem(deepL ? 'listing' : 'seeker', deepL || deepS);
     } else {
       render();
-      if (!localStorage.getItem('gr_seen_about')) { open('aboutModal'); localStorage.setItem('gr_seen_about', '1'); }
+      if (!localStorage.getItem('gr_seen_tour')) startTour();
     }
-    window.GR_DEBUG = { map, data, setMode, get mode() { return mode; } };
+    window.GR_DEBUG = { map, data, setMode, render, get mode() { return mode; }, get tourStep() { return tourStep; } };
   })();
 })();

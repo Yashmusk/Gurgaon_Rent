@@ -26,6 +26,13 @@ The map has three tabs:
 - **Self-service** — *Mark rented*, *Delete*, see matches. Listings expire after 45 days, searches after 30.
 - **Limits** — 5 active listings and 3 active searches per phone number.
 
+### Map tools and onboarding
+- **How-to tour** — 5 short steps on the first visit (spotlights the tabs, search, ＋ Add and tools). Skip, ×, Esc or tapping outside exits at any step; replay from the **How to** button or *? → Take the tour*.
+- **Metro** — Yellow Line (Gurgaon section) and Rapid Metro with all stations, from OpenStreetMap ([`js/metro.js`](js/metro.js)). Rent and listing popups show the nearest station within 2 km (e.g. "🚇 200 m to IFFCO Chowk").
+- **Satellite** — Esri World Imagery (free, no key, attribution shown).
+- **Me** — jumps to your location (browser permission; nothing is stored).
+- **Report flags** — pins with reports carry a red **1 report / 2 reports** badge and a warning in the popup; 3 reports hide the post.
+
 ### Rent reports
 - **Map of rents** — every pin shows rent and size, coloured by type: society flat, builder floor, independent house, PG. Nearby pins group into clusters.
 - **Add my rent** — tap your building, fill a 20-second form (BHK, rent, type, furnishing, society; optional deposit, maintenance, power backup, parking, who lives there, a one-liner). No name, phone or email.
@@ -74,6 +81,7 @@ index.html            page structure
 css/style.css         styles (mobile-first)
 js/config.js          your Supabase URL + anon key
 js/places.js          Gurgaon sectors & localities with coordinates (from OpenStreetMap)
+js/metro.js           Yellow Line + Rapid Metro track and stations (from OpenStreetMap)
 js/store.js           data layer: Supabase REST via fetch, or localStorage in demo mode
 js/app.js             map, pins, stats, search, filters, add/report/delete
 supabase/schema.sql   rent reports: table, privacy view, add/delete/report functions
@@ -86,6 +94,7 @@ supabase/002_listings_and_seekers.sql   listings, seekers, contact reveal (rate-
 |---|---|---|
 | Supabase | 500 MB database, pauses after 7 idle days | Hundreds of thousands of pins fit. Keep-alive action handles pausing. |
 | OpenStreetMap tiles | Free, no key, fair use for small sites | Switch to MapTiler's free tier or self-hosted tiles if traffic gets large. |
+| Esri satellite tiles | Free basemap, attribution required | Check Esri's terms if the site becomes commercial or very large. |
 | Nominatim search | ~1 request/second, fair use | Only used when a search isn't in the built-in list. |
 | Cloudflare Pages | Unlimited static bandwidth | — |
 
