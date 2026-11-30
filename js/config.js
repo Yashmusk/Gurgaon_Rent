@@ -4,6 +4,9 @@
 // Leave both empty to run in demo mode (pins saved only in your own browser).
 window.GR_CONFIG = {
   SUPABASE_URL: 'https://imqxfmnxlvbzbmrhhqot.supabase.co',
+  // Cloudflare Web Analytics (free, no cookies). Cloudflare dashboard → Analytics & Logs →
+  // Web Analytics → Add a site → copy the "token" value from the snippet it shows.
+  CF_ANALYTICS_TOKEN: '',
   // "Buy me a coffee" — your UPI ID (leave empty to hide the button).
   UPI_ID: 'agarwalyash541@oksbi',
   UPI_NAME: 'Gurgaon Rent',

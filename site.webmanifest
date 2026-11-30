@@ -1,0 +1,13 @@
+{
+  "name": "Gurgaon Rent",
+  "short_name": "Gurgaon Rent",
+  "description": "Real rents, flats from owners and flatmates in Gurgaon. No brokers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f7b6c",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

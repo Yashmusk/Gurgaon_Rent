@@ -5,7 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Gurgaon Rent — real rents, flats & flatmates from owners, no brokers</title>
   <meta name="description" content="What people actually pay in rent across Gurgaon (Gurugram), plus flats, rooms and PGs listed directly by owners and people looking for one. No brokers, no login, free." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>" />
+  <link rel="canonical" href="https://gurgaon-rent.agarwalyash541.workers.dev/" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
+  <meta name="theme-color" content="#0f7b6c" />
+
+  <!-- Link previews (WhatsApp, LinkedIn, X, Facebook, Slack…). Images need absolute URLs. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Gurgaon Rent" />
+  <meta property="og:url" content="https://gurgaon-rent.agarwalyash541.workers.dev/" />
+  <meta property="og:title" content="Gurgaon Rent — real rents, flats from owners, no brokers" />
+  <meta property="og:description" content="What tenants actually pay in every Gurgaon sector and society, plus flats, rooms and PGs straight from owners — and a way to find a flatmate to rent with. Free, no login." />
+  <meta property="og:image" content="https://gurgaon-rent.agarwalyash541.workers.dev/og-image.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Gurgaon Rent: a map of Gurgaon with metro lines. Real rents. No brokers." />
+  <meta property="og:locale" content="en_IN" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gurgaon Rent — real rents, flats from owners, no brokers" />
+  <meta name="twitter:description" content="What tenants actually pay in every Gurgaon sector, flats & PGs from owners, and flatmate matching. Free, no login." />
+  <meta name="twitter:image" content="https://gurgaon-rent.agarwalyash541.workers.dev/og-image.jpg" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
   <link rel="stylesheet" href="css/style.css" />
@@ -573,7 +593,7 @@
         <li>Rent reports are anonymous. Every spot on the public map is rounded to about 100&nbsp;m.</li>
         <li>For listings and searches we need a name and mobile number. They are <strong>never shown on the map</strong>. Someone who taps <em>Contact</em> must give their own name and number first; we keep a private log of who viewed which number and limit how many anyone can see.</li>
         <li>Listings disappear after 45 days, searches after 30. Delete or mark rented anytime from <em>＋ Add → My posts</em> on the same browser.</li>
-        <li>No ads, no tracking cookies. Posts aren't verified — always visit before paying anything.</li>
+        <li>No ads and no tracking cookies. We count visits with Cloudflare Web Analytics, which is cookie-free and doesn't identify you. Posts aren't verified — always visit before paying anything.</li>
       </ul>
       <p class="muted small">Open source · free forever · map data © OpenStreetMap contributors.</p>
       <div class="panel-actions">
@@ -591,6 +611,18 @@
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
   <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" crossorigin="" defer></script>
   <script src="js/config.js"></script>
+  <script>
+    // Cloudflare Web Analytics — only loads when a token is set in js/config.js. Cookie-free.
+    (function () {
+      var t = (window.GR_CONFIG || {}).CF_ANALYTICS_TOKEN;
+      if (!t || !/^[A-Za-z0-9]+$/.test(t)) return;
+      var s = document.createElement('script');
+      s.defer = true;
+      s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+      s.setAttribute('data-cf-beacon', JSON.stringify({ token: t }));
+      document.head.appendChild(s);
+    })();
+  </script>
   <script src="js/places.js"></script>
   <script src="js/metro.js"></script>
   <script src="js/store.js"></script>
