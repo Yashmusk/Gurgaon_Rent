@@ -22,8 +22,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { overflow: hidden; background: #eef0f3; }
-#map { position: fixed; inset: 0; z-index: 0; }
+body { background: #f4f6f8; }
+#map { position: absolute; inset: 0; z-index: 0; }
 [hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; }
 h2 { font-size: 18px; margin: 0; }
@@ -53,7 +53,7 @@ code { font-size: 12px; background: rgba(0,0,0,.06); padding: 1px 4px; border-ra
 
 /* ---------- Top bar ---------- */
 .topbar {
-  position: fixed; top: 12px; left: 12px; right: 12px; z-index: 1000;
+  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000;
   display: flex; gap: 8px; align-items: center;
   background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px;
   max-width: 760px;
@@ -77,7 +77,7 @@ code { font-size: 12px; background: rgba(0,0,0,.06); padding: 1px 4px; border-ra
 .search-list li .sub { color: var(--muted); font-size: 12px; margin-left: 6px; }
 
 .demo-banner {
-  position: fixed; top: 116px; left: 12px; z-index: 999; max-width: 760px; right: 12px;
+  position: absolute; top: 116px; left: 12px; z-index: 999; max-width: 760px; right: 12px;
   background: #fff7e0; border: 1px solid #f1d48a; color: #6b4e00; border-radius: 10px;
   padding: 7px 12px; font-size: 13px;
 }
@@ -95,7 +95,7 @@ code { font-size: 12px; background: rgba(0,0,0,.06); padding: 1px 4px; border-ra
 .panel-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 .filter-panel {
-  position: fixed; z-index: 1001; top: 116px; left: 12px; width: min(380px, calc(100vw - 24px));
+  position: absolute; z-index: 1001; top: 116px; left: 12px; width: min(380px, calc(100vw - 24px));
   max-height: calc(100vh - 136px); overflow: auto;
 }
 
@@ -130,7 +130,7 @@ details.more summary { cursor: pointer; font-weight: 600; font-size: 14px; paddi
 
 /* ---------- Stats card ---------- */
 .stats {
-  position: fixed; z-index: 900; right: 12px; top: 12px; width: 280px;
+  position: absolute; z-index: 900; right: 12px; top: 12px; width: 280px;
   background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
 }
 .stats-toggle {
@@ -149,7 +149,7 @@ details.more summary { cursor: pointer; font-weight: 600; font-size: 14px; paddi
 
 /* ---------- Legend ---------- */
 .legend {
-  position: fixed; z-index: 900; left: 12px; bottom: 24px; display: flex; flex-wrap: wrap; gap: 10px;
+  position: absolute; z-index: 900; left: 12px; bottom: 24px; display: flex; flex-wrap: wrap; gap: 10px;
   background: rgba(255,255,255,.94); border-radius: 10px; padding: 7px 10px; font-size: 12px; box-shadow: var(--shadow);
 }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -161,13 +161,13 @@ details.more summary { cursor: pointer; font-weight: 600; font-size: 14px; paddi
 
 /* ---------- FAB + placing ---------- */
 .fab {
-  position: fixed; z-index: 950; right: 16px; bottom: 28px;
+  position: absolute; z-index: 950; right: 16px; bottom: 28px;
   background: var(--accent); color: #fff; border: 0; border-radius: 999px; padding: 14px 20px;
   font-weight: 700; font-size: 15px; box-shadow: 0 8px 24px rgba(15, 123, 108, .4); cursor: pointer;
 }
 .fab:hover { filter: brightness(1.08); }
 .placing-hint {
-  position: fixed; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: 96px;
+  position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: 96px;
   background: var(--ink); color: #fff; border-radius: 999px; padding: 8px 10px 8px 18px;
   display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow); font-weight: 600; font-size: 14px;
 }
@@ -250,7 +250,7 @@ body.placing .leaflet-container { cursor: crosshair; }
 
 /* ================= v2: modes, listings, seekers, contact ================= */
 .modes {
-  position: fixed; z-index: 999; top: 70px; left: 12px; display: flex; gap: 4px;
+  position: absolute; z-index: 999; top: 70px; left: 12px; display: flex; gap: 4px;
   background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 4px;
 }
 .modes button {
@@ -340,7 +340,7 @@ body.placing .leaflet-container { cursor: crosshair; }
 .pop-flag { background: #fee2e2; color: #991b1b; border-radius: 8px; padding: 6px 8px; margin: 8px 0; font-weight: 600; }
 
 .tools {
-  position: fixed; z-index: 900; right: 12px; top: 50%; transform: translateY(-50%);
+  position: absolute; z-index: 900; right: 12px; top: 50%; transform: translateY(-50%);
   display: flex; flex-direction: column; gap: 8px;
 }
 .tool {
@@ -439,3 +439,19 @@ body.placing .leaflet-container { cursor: crosshair; }
   .welcome-grid { gap: 8px; }
   .wtile b { font-size: 19px; }
 }
+
+/* ================= map = first screen, SEO links below ================= */
+/* .app is exactly one screen tall; the map and its buttons live inside it and scroll
+   away together. Pop-ups (.modal, .tour, .toast) stay position:fixed to the screen. */
+.app { position: relative; height: 100vh; height: 100dvh; overflow: hidden; }
+.app #map { position: absolute; inset: 0; }
+.below { background: #fff; border-top: 1px solid var(--line); }
+.below-inner { max-width: 980px; margin: 0 auto; padding: 34px 20px 44px; }
+.below h2 { font-size: 22px; margin: 0 0 8px; }
+.below h3 { font-size: 15px; margin: 22px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.below p { color: var(--muted); margin: 0 0 12px; line-height: 1.5; }
+.link-row { line-height: 2; font-size: 15.5px; }
+.link-row a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+.link-row a:hover { text-decoration: underline; }
+.link-row .sep { color: #c3c8cf; margin: 0 6px; }
+.below .small-print { font-size: 12.5px; color: var(--muted); margin-top: 26px; }

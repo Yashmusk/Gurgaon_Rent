@@ -495,6 +495,26 @@ write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 ${urls.map((u) => `  <url><loc>${u}</loc><lastmod>${isoToday}</lastmod></url>`).join('\n')}
 </urlset>
 `);
+// ---------- "Rent by area" links under the map on the homepage (between the AREA-LINKS markers) ----------
+{
+  const sep = '&nbsp;<span class="sep">·</span> '; // wrap after the dot, never before it
+  const linkAreas = areas.filter(indexable).slice()
+    .sort((x, y) => (x.kind === 'Sector') - (y.kind === 'Sector') || x.name.localeCompare(y.name, 'en', { numeric: true }));
+  const html = `<!-- AREA-LINKS:START -->
+      <h2 id="belowTitle">Rent by area</h2>
+      <p>Real rents tenants pay and flats direct from owners, area by area:</p>
+      <p class="link-row">${linkAreas.map((a) => `<a href="/${a.slug}/">${esc(a.name)}</a>`).join(sep)}</p>
+      <h3>By flat size</h3>
+      <p class="link-row">${bhkPages.map((b) => `<a href="/${b.slug}/">${esc(b.name)} for rent</a>`).join(sep)}</p>
+      <h3>More</h3>
+      <p class="link-row"><a href="/rent-in-gurgaon/">All of Gurgaon</a>${sep}<a href="/gurgaon-rent-index/">Gurgaon Rent Index</a>${sep}<a href="/societies/">Rents by society</a></p>
+      <p class="small-print">${usableRents.length} rents reported by tenants, ${listings.length} places listed by owners. Updated ${today}. Rents are self-reported and not verified.</p>
+      <!-- AREA-LINKS:END -->`;
+  const f = join(ROOT, 'index.html');
+  const home = readFileSync(f, 'utf8');
+  const next = home.replace(/<!-- AREA-LINKS:START -->[\s\S]*?<!-- AREA-LINKS:END -->/, html);
+  if (next !== home) writeFileSync(f, next);
+}
 write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 
 console.log(`rents=${rents.length} listings=${listings.length} seekers=${seekers.length}`);
