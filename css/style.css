@@ -409,3 +409,8 @@ body.placing .leaflet-container { cursor: crosshair; }
   .coffee-qr { align-self: center; width: 140px; height: 140px; }
   .topbar .btn { padding: 9px 10px; }
 }
+
+/* link to the area pages */
+.stats-link { display: block; padding: 8px 14px 12px; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.stats-link:hover { text-decoration: underline; }
+.stats.collapsed .stats-link { display: none; }

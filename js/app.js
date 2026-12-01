@@ -1297,10 +1297,19 @@
     });
     const params = new URLSearchParams(location.search);
     const deepL = params.get('l'), deepS = params.get('s');
+    // Links from the area pages: ?at=lat,lng  &mode=listings|seekers  &add=rent|listing|seeker|partner
+    const at = (params.get('at') || '').split(',').map(Number);
+    const wantMode = params.get('mode');
+    const wantAdd = params.get('add');
+    if (params.toString()) history.replaceState(null, '', location.pathname);
     if (deepL || deepS) {
-      history.replaceState(null, '', location.pathname);
       render();
       focusItem(deepL ? 'listing' : 'seeker', deepL || deepS);
+    } else if ((at.length === 2 && at.every(Number.isFinite) && BOUNDS.contains(at)) || wantMode || wantAdd) {
+      if (['listings', 'seekers', 'rents'].includes(wantMode)) setMode(wantMode); else render();
+      if (at.length === 2 && at.every(Number.isFinite) && BOUNDS.contains(at)) map.setView(at, 15, { animate: false });
+      if (['rent', 'listing', 'seeker', 'partner'].includes(wantAdd)) startPlacing(wantAdd);
+      // came with a purpose from an area page — skip the first-visit tour, but remember it's unseen
     } else {
       render();
       if (!localStorage.getItem('gr_seen_tour')) startTour();
