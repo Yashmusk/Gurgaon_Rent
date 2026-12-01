@@ -2,10 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script>
+    // Old workers.dev address → forward to the real domain, keeping ?l=… share links intact.
+    if (/\.workers\.dev$/.test(location.hostname)) location.replace('https://gurgaon-rent.com' + location.pathname + location.search + location.hash);
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Gurgaon Rent — real rents, flats & flatmates from owners, no brokers</title>
   <meta name="description" content="What people actually pay in rent across Gurgaon (Gurugram), plus flats, rooms and PGs listed directly by owners and people looking for one. No brokers, no login, free." />
-  <link rel="canonical" href="https://gurgaon-rent.agarwalyash541.workers.dev/" />
+  <link rel="canonical" href="https://gurgaon-rent.com/" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="site.webmanifest" />
@@ -14,10 +18,10 @@
   <!-- Link previews (WhatsApp, LinkedIn, X, Facebook, Slack…). Images need absolute URLs. -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Gurgaon Rent" />
-  <meta property="og:url" content="https://gurgaon-rent.agarwalyash541.workers.dev/" />
+  <meta property="og:url" content="https://gurgaon-rent.com/" />
   <meta property="og:title" content="Gurgaon Rent — real rents, flats from owners, no brokers" />
   <meta property="og:description" content="What tenants actually pay in every Gurgaon sector and society, plus flats, rooms and PGs straight from owners — and a way to find a flatmate to rent with. Free, no login." />
-  <meta property="og:image" content="https://gurgaon-rent.agarwalyash541.workers.dev/og-image.jpg" />
+  <meta property="og:image" content="https://gurgaon-rent.com/og-image.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Gurgaon Rent: a map of Gurgaon with metro lines. Real rents. No brokers." />
@@ -25,7 +29,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Gurgaon Rent — real rents, flats from owners, no brokers" />
   <meta name="twitter:description" content="What tenants actually pay in every Gurgaon sector, flats & PGs from owners, and flatmate matching. Free, no login." />
-  <meta name="twitter:image" content="https://gurgaon-rent.agarwalyash541.workers.dev/og-image.jpg" />
+  <meta name="twitter:image" content="https://gurgaon-rent.com/og-image.jpg" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
   <link rel="stylesheet" href="css/style.css" />
