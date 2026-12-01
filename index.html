@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <script>
-    // Old workers.dev address → forward to the real domain, keeping ?l=… share links intact.
-    if (/\.workers\.dev$/.test(location.hostname)) location.replace('https://gurgaon-rent.com' + location.pathname + location.search + location.hash);
+    // Old workers.dev address or www. → forward to the real domain, keeping ?l=… share links intact.
+    if (/\.workers\.dev$/.test(location.hostname) || /^www\./.test(location.hostname)) location.replace('https://gurgaon-rent.com' + location.pathname + location.search + location.hash);
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Gurgaon Rent — real rents, flats & flatmates from owners, no brokers</title>
