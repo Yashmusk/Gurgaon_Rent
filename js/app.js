@@ -1320,6 +1320,38 @@
     else $('coffeeHint').textContent = 'Opens GPay, PhonePe, Paytm or BHIM. Or copy the UPI ID and pay from any app.';
   }
 
+  // ---------- Welcome card: live numbers that count up (once per visit) ----------
+  function welcomeStats() {
+    const s = liveStats();
+    const areas = new Set(data.rent.map((p) => nearestArea(p)).filter(Boolean).map((a) => a.name)).size;
+    return { ...s, areas, partners: data.seeker.filter((x) => x.wants_partner).length };
+  }
+  function countUp(el, to, money) {
+    const fmt = (n) => (money ? lakh(n) : Math.round(n).toLocaleString('en-IN'));
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || to === 0) { el.textContent = fmt(to); return; }
+    const t0 = performance.now(), dur = 1300;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur), eased = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(to * eased);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function showWelcome() {
+    const st = welcomeStats();
+    document.querySelectorAll('#welcomeModal [data-count]').forEach((el) => countUp(el, st[el.dataset.count] || 0, el.dataset.fmt === 'money'));
+    const msg = `Gurgaon Rent 🏠 — see what people actually pay in your sector (${st.rents} real rents so far), find flats from owners or a flatmate. Free, no brokers: ${location.origin}/`;
+    $('welcomeShare').href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    sessionStorage.setItem('gr_welcomed', '1');
+    open('welcomeModal');
+    setTimeout(() => $('welcomeStart').focus(), 50);
+  }
+  $('welcomeStart').addEventListener('click', () => {
+    close('welcomeModal');
+    if (!localStorage.getItem('gr_seen_tour')) startTour();
+  });
+  $('welcomeAbout').addEventListener('click', (e) => { e.preventDefault(); close('welcomeModal'); $('aboutStats').innerHTML = statsLine(); open('aboutModal'); });
+
   // ---------- About ----------
   $('aboutBtn').addEventListener('click', () => { $('aboutStats').innerHTML = statsLine(); open('aboutModal'); });
   $('aboutTour').addEventListener('click', () => startTour());
@@ -1350,7 +1382,8 @@
       // came with a purpose from an area page — skip the first-visit tour, but remember it's unseen
     } else {
       render();
-      if (!localStorage.getItem('gr_seen_tour')) startTour();
+      if (!sessionStorage.getItem('gr_welcomed')) showWelcome();
+      else if (!localStorage.getItem('gr_seen_tour')) startTour();
     }
     window.GR_DEBUG = { map, data, setMode, render, get mode() { return mode; }, get tourStep() { return tourStep; } };
   })();

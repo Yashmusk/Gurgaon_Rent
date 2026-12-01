@@ -54,6 +54,28 @@
     <button class="btn btn-ghost icon-only" id="aboutBtn" type="button" aria-label="About and privacy">?</button>
   </header>
 
+  <!-- Welcome card with live numbers (shown once per visit) -->
+  <div class="modal welcome" id="welcomeModal" hidden role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="sheet welcome-sheet">
+      <h2 id="welcomeTitle">Let's build Gurgaon's own rent map</h2>
+      <p class="welcome-sub">Real rents from real Gurgaon tenants. No brokers.</p>
+      <div class="welcome-label">Our reach till now</div>
+      <div class="welcome-grid">
+        <div class="wtile"><b data-count="rents">0</b><span>real rents pinned</span></div>
+        <div class="wtile"><b data-count="total" data-fmt="money">₹0</b><span>rent on the map / month</span></div>
+        <div class="wtile"><b data-count="areas">0</b><span>areas covered</span></div>
+        <div class="wtile"><b data-count="listings">0</b><span>flats &amp; PGs listed<br><em>₹0 brokerage</em></span></div>
+        <div class="wtile"><b data-count="seekers">0</b><span>people looking</span></div>
+        <div class="wtile"><b data-count="partners">0</b><span>looking for a flatmate</span></div>
+      </div>
+      <p class="welcome-legal">Free, anonymous, no login. <a href="#" id="welcomeAbout">About &amp; privacy</a> · <a href="/rent-in-gurgaon/">Rents by area</a></p>
+      <div class="welcome-actions">
+        <a class="btn btn-wa" id="welcomeShare" href="#" target="_blank" rel="noopener">Share</a>
+        <button type="button" class="btn btn-primary" id="welcomeStart">Let's start</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Buy me a coffee (UPI) -->
   <div class="modal" id="coffeeModal" hidden role="dialog" aria-modal="true" aria-labelledby="coffeeTitle">
     <div class="sheet coffee-sheet">
