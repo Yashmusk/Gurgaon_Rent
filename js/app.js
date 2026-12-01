@@ -736,7 +736,7 @@
       tenant_type: pick(F, 'tenant_type') || null,
       note: $('rNote').value.trim() || null,
       is_outlier: isOutlier,
-    }, 'rentModal', () => toast('Pinned! Thank you — this helps the next tenant negotiate.'));
+    }, 'rentModal', (saved) => showRentShare(saved));
   });
 
   // ---------- Listing ----------
@@ -1073,6 +1073,44 @@
 
   // ---------- Share / deep links ----------
   function siteUrl() { return location.origin + location.pathname; }
+  const slugify = (t) => t.toLowerCase().replace(/[–—]/g, '-').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  function nearestArea(p) {
+    let best = null, bd = Infinity;
+    for (const pl of PLACES) { const d = km(p, pl); if (d < bd) { bd = d; best = pl; } }
+    return best && bd < 2 ? best : null;
+  }
+  const lakh = (n) => (n >= 1e7 ? '₹' + (n / 1e7).toFixed(2) + ' Cr' : '₹' + (n / 1e5).toFixed(1) + 'L');
+  function liveStats() {
+    const total = data.rent.reduce((t, p) => t + p.rent, 0);
+    return { rents: data.rent.length, total, listings: data.listing.length, seekers: data.seeker.length };
+  }
+  function statsLine() {
+    const s = liveStats();
+    if (!s.rents) return '';
+    return `<div class="live-stats"><span><b>${s.rents}</b> rents pinned</span><span><b>${lakh(s.total)}</b>/month mapped</span>` +
+      (s.listings ? `<span><b>${s.listings}</b> to-let</span>` : '') + (s.seekers ? `<span><b>${s.seekers}</b> looking</span>` : '') + '</div>';
+  }
+
+  // After someone pins their rent: show what it unlocked + a one-tap WhatsApp share.
+  function showRentShare(p) {
+    const area = nearestArea(p);
+    const comps = nearbyRents(p, p.bhk);
+    const size = BHK_LABEL[bhkKey(p.bhk)];
+    const where = area ? area.name : 'your area';
+    const insight = comps.length >= 3
+      ? `Near ${esc(where)}, the median ${esc(size)} now goes for <strong>${inr(median(comps))}</strong> (${comps.length} rents) — yours is ${p.rent > median(comps) * 1.05 ? 'a bit above' : p.rent < median(comps) * 0.95 ? 'a bit below' : 'right around'} it.`
+      : `You're one of the first in ${esc(where)}. ${3 - comps.length > 0 ? `${3 - comps.length} more ${size} rent${3 - comps.length > 1 ? 's' : ''} nearby` : 'A few more rents nearby'} and the area median becomes reliable — ask your neighbours!`;
+    const url = area ? `${location.origin}/${slugify(area.name)}/` : location.origin + '/';
+    const msg = `I just added my rent to Gurgaon Rent 🏠 — a free map of what people actually pay${area ? ` in ${area.name}` : ' in Gurgaon'}. Anonymous, no brokers. Add yours in 20 sec and see your area's real rents: ${url}`;
+    showResults('Pinned — thank you! 🙏',
+      `Your rent is now helping the next tenant negotiate.<br><br>${insight}<br><br><strong>The map is only as good as the number of rents on it.</strong> Share it in your society or office WhatsApp group:`,
+      '',
+      `<a class="btn btn-wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Share on WhatsApp</a>` +
+      `<button type="button" class="btn btn-ghost" id="copyShareMsg">Copy message</button>`);
+    $('copyShareMsg').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(msg); $('copyShareMsg').textContent = 'Copied ✓'; } catch { toast('Could not copy — long-press the WhatsApp button instead.'); }
+    });
+  }
   function shareText(text, url) {
     if (navigator.share) { navigator.share({ text, url }).catch(() => {}); return; }
     window.open(`https://wa.me/?text=${encodeURIComponent(text + ' ' + url)}`, '_blank', 'noopener');
@@ -1166,7 +1204,7 @@
 
   // ---------- How-to tour (first visit; exit any time) ----------
   const TOUR = [
-    { title: 'Welcome to Gurgaon Rent 👋', text: 'Real rents from real tenants, flats straight from owners, and people looking for a place — no brokers, no login, free. Here is a 5-step tour; you can exit any time.' },
+    { title: 'Welcome to Gurgaon Rent 👋', text: () => statsLine() + 'Real rents from real tenants, flats straight from owners, and people looking for a place — no brokers, no login, free. Here is a 5-step tour; you can exit any time.' },
     { target: '.modes', title: 'Three maps in one', text: '<strong>Rents paid</strong> shows what tenants actually pay. <strong>To-let</strong> has flats, rooms and PGs listed by owners. <strong>Looking</strong> shows people searching — owners can contact them.' },
     { target: '#searchForm', title: 'Find your area', text: 'Search any sector, society or locality. The card on the map shows the median rent for whatever is on screen — zoom into your sector to see its numbers.' },
     { target: '#addBtn', title: 'Add yours in 20 seconds', text: 'Share the rent you pay (anonymous), list your flat, room or PG for free, post what you\'re looking for, or find a flatmate to rent with. You\'ll see matches right away.' },
@@ -1193,7 +1231,7 @@
     const s = TOUR[tourStep];
     $('tourStepNum').textContent = `${tourStep + 1} of ${TOUR.length}`;
     $('tourTitle').textContent = s.title;
-    $('tourText').innerHTML = s.text;
+    $('tourText').innerHTML = typeof s.text === 'function' ? s.text() : s.text;
     $('tourBack').hidden = tourStep === 0;
     $('tourNext').textContent = tourStep === TOUR.length - 1 ? 'Start exploring' : 'Next';
     $('tourDots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === tourStep));
@@ -1283,7 +1321,7 @@
   }
 
   // ---------- About ----------
-  $('aboutBtn').addEventListener('click', () => open('aboutModal'));
+  $('aboutBtn').addEventListener('click', () => { $('aboutStats').innerHTML = statsLine(); open('aboutModal'); });
   $('aboutTour').addEventListener('click', () => startTour());
 
   // ---------- Boot ----------

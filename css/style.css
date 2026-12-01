@@ -414,3 +414,8 @@ body.placing .leaflet-container { cursor: crosshair; }
 .stats-link { display: block; padding: 8px 14px 12px; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
 .stats-link:hover { text-decoration: underline; }
 .stats.collapsed .stats-link { display: none; }
+
+/* live counters (tour step 1 + About) */
+.live-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.live-stats span { background: var(--accent-soft); color: #0b5a4f; border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+.live-stats b { font-variant-numeric: tabular-nums; }
