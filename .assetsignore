@@ -1,0 +1,7 @@
+# Files in the repo that must NOT be served on the public website
+CLAUDE.md
+README.md
+supabase
+scripts
+.github
+.assetsignore
