@@ -1300,7 +1300,15 @@
       document.querySelectorAll('.modal').forEach((m) => { if (!m.hidden && m.id !== 'coffeeModal') close(m.id); });
       refresh(); open('coffeeModal');
     };
-    window.GR_OPEN_COFFEE = openCoffee; // used by the /coffee short link (?coffee=1)
+    window.GR_OPEN_COFFEE = openCoffee; // used by the /buy-me-coffee short link (?coffee=1)
+    // While the box is open the address bar shows /buy-me-coffee/ (copy it to share); closing restores /.
+    const COFFEE_PATH = '/buy-me-coffee/';
+    new MutationObserver(() => {
+      try {
+        if (!$('coffeeModal').hidden) { if (location.pathname !== COFFEE_PATH) history.replaceState(null, '', COFFEE_PATH); }
+        else if (location.pathname === COFFEE_PATH) history.replaceState(null, '', '/');
+      } catch { /* history API unavailable — ignore */ }
+    }).observe($('coffeeModal'), { attributes: true, attributeFilter: ['hidden'] });
     $('coffeeBtn').addEventListener('click', openCoffee);
     $('aboutCoffee').addEventListener('click', openCoffee);
     const amts = $('coffeeAmounts');
@@ -1376,7 +1384,7 @@
     if (params.toString()) history.replaceState(null, '', location.pathname);
     if (wantCoffee && window.GR_OPEN_COFFEE) {
       render();
-      window.GR_OPEN_COFFEE(); // /coffee → straight to the tip box, skipping welcome card and tour
+      window.GR_OPEN_COFFEE(); // /buy-me-coffee → straight to the tip box, skipping welcome card and tour
     } else if (deepL || deepS) {
       render();
       focusItem(deepL ? 'listing' : 'seeker', deepL || deepS);
